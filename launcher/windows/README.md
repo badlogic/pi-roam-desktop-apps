@@ -24,23 +24,14 @@ C runtime, so nothing has to be installed beside it.
 ./test/run.ps1         # all tests; installs apps named "PiTest..." for you and removes them again
 ```
 
-`test/desktop.test.mjs` moves the real mouse and types: it runs only with `PI_TEST_REAL_INPUT=1`, on a build machine. All but its
-first and last test have not passed anywhere yet ("Not proved yet").
+One run at a time: two would see each other's apps. `test/desktop.test.mjs` moves the real mouse, types, fills a disk and takes
+pictures of the screen: it runs only with `PI_TEST_REAL_INPUT=1`, on a build machine.
 
-## The exe in launcher/bin
+## A new exe
 
-**The one there now was built on a PC** (`build.ps1`, Visual Studio 2022, MSVC 14.38), not by GitHub, because no runner was to
-be had. Replace it by GitHub's before a release: whoever installs an app runs this file, and only the workflow shows what it was
-made from.
-
-The workflow `Windows launcher` builds and tests each push. Its artifact `pi-app-windows` is what ships: put `pi-app.exe` into
-`launcher/bin` and its SHA-256 into `launcher/bin/SHA256SUMS`. The same sources and compiler give the same bytes; another
-compiler gives others.
+The workflow `Windows launcher` builds and tests each push that touches this folder. `launcher/bin/pi-app.exe` is its artifact
+`pi-app-windows` from a run on `main` in which every test passed: put it there and its SHA-256 into `launcher/bin/SHA256SUMS`,
+in a commit of its own. The same sources and compiler give the same bytes, so anyone can compare; another compiler, such as the
+one on a PC, gives others.
 
 `pi-app.ico` is drawn by `node icon.mjs`.
-
-## Not proved yet
-
-These need a machine without a person, and wait for a run of the workflow: Ctrl+R and the zoom keys as real keys, a person's Allow
-for the microphone, a drop from another program (tested through the browser's own drag events only), a full disk, the default
-browser asking for a link once, the look of the app in Settings.
