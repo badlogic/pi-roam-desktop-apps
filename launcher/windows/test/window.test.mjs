@@ -19,7 +19,7 @@ const jsonOf = (id, name = "app.json") => JSON.parse(readFileSync(join(appFolder
 const html = (text) => (_, res) => res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(text);
 const freePort = () => new Promise((done) => { const s = createSocket().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 // The browser's own question to the person, a small window beside the app's.
-const questionOf = (id) => { const own = processes().filter((p) => p.command.includes(id)).map((p) => p.pid); return ask("windows", 0, "Chrome_WidgetWin_1").filter((w) => own.includes(w.pid)).flatMap((w) => ask("find", w.hwnd, "wants to")).map((e) => e.name)[0]; };
+const questionOf = (id) => { const own = processes().filter((p) => p.command.includes(id)).map((p) => p.pid); return ask("windows", 0, "Chrome_WidgetWin_").filter((w) => own.includes(w.pid)).flatMap((w) => ask("find", w.hwnd, "wants to")).map((e) => e.name)[0]; };
 let logs = 0;
 const newLog = () => join(work, `opened ${++logs}.log`);
 const linesOf = (log) => { try { return readFileSync(log, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean); } catch { return []; } };

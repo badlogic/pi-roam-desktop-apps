@@ -128,6 +128,16 @@ int wmain(int argc, wchar_t** argv) {
     value->get_CurrentValue(&was);
     printf("{\"suggested\":%s}", js(was ? was : L"").c_str()); fflush(stdout);
     if (argc > 3) {
+      if (_wgetenv(L"PI_TEST_REAL_INPUT")) {  // Windows 11 forgets a name that no key wrote
+        SetForegroundWindow(handle(argv[2])); field->SetFocus(); Sleep(300);
+        std::vector<INPUT> keys;
+        auto key = [&](WORD vk, WORD character, DWORD flags) { INPUT k = {INPUT_KEYBOARD}; k.ki.wVk = vk; k.ki.wScan = character; k.ki.dwFlags = flags; keys.push_back(k); };
+        key(VK_CONTROL, 0, 0); key('A', 0, 0); key('A', 0, KEYEVENTF_KEYUP); key(VK_CONTROL, 0, KEYEVENTF_KEYUP);
+        for (const wchar_t* c = argv[3]; *c; c++) { key(0, *c, KEYEVENTF_UNICODE); key(0, *c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP); }
+        SendInput(static_cast<UINT>(keys.size()), keys.data(), sizeof(INPUT)); Sleep(500); keys.clear();
+        key(VK_RETURN, 0, 0); key(VK_RETURN, 0, KEYEVENTF_KEYUP); SendInput(2, keys.data(), sizeof(INPUT));
+        return 0;
+      }
       const HRESULT set = value->SetValue(SysAllocString(argv[3]));
       BSTR now = nullptr; value->get_CurrentValue(&now);
       const HRESULT pressed = press->Invoke();

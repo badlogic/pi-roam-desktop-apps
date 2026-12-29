@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -12,7 +12,7 @@ export const shipped = process.env.PI_APP_EXE ?? join(obj, "pi-app.exe"); // the
 export const logging = join(obj, "pi-app-log.exe"); // the same, writing down what it would open in the browser
 // On a build machine the test build is what drives a page (test/log-open.h says why); here it is the exe that ships.
 export const ownArguments = !!process.env.PI_TEST_OWN_ARGUMENTS;
-export const work = mkdtempSync(join(tmpdir(), "pi-apps-test-"));
+export const work = realpathSync.native(mkdtempSync(join(tmpdir(), "pi-apps-test-"))); // no short name such as RUNNER~1
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 export const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -155,7 +155,7 @@ export const alive = (pid) => {
 	try { process.kill(pid, 0); return true; } catch { return false; }
 };
 export function processes() {
-	const text = execFileSync("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-CimInstance Win32_Process -Filter \"Name='pi-app.exe' or Name='msedgewebview2.exe' or Name like 'pia%'\" | ForEach-Object { @{ pid = $_.ProcessId; parent = $_.ParentProcessId; name = $_.Name; command = [string]$_.CommandLine } })"], { encoding: "utf8", maxBuffer: 1 << 26 });
+	const text = execFileSync("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-CimInstance Win32_Process -Filter \"Name like 'pi-app%' or Name='msedgewebview2.exe' or Name like 'pia%'\" | ForEach-Object { @{ pid = $_.ProcessId; parent = $_.ParentProcessId; name = $_.Name; command = [string]$_.CommandLine } })"], { encoding: "utf8", maxBuffer: 1 << 26 });
 	return text.trim() ? JSON.parse(text) : [];
 }
 

@@ -2,7 +2,7 @@
 // Runs only with PI_TEST_REAL_INPUT=1, which the workflow sets. Pictures go to obj/pictures.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { answerSave, app, appFolder, ask, cleanUp, closed, command, dialogOf, folders, hashOf, installed, launchers, leftovers, logging, obj, opened, packed, picture, pressIn, probe, processes, root, saveDialog, serve, shipped, sleep, textIn, uninstall, until, windowsOf, work } from "./lib.mjs";
@@ -97,15 +97,14 @@ test("microphone: a person's Allow lets the page have it", { skip }, async () =>
 	await page.is("/at/x");
 	await page.run("window.got = null; void navigator.mediaDevices.getUserMedia({ audio: true }).then(() => { window.got = 'yes'; }, (e) => { window.got = e.name; })");
 	const own = processes().filter((p) => p.command.includes(a.id)).map((p) => p.pid);
-	const box = await until("the question", () => ask("windows", 0, "Chrome_WidgetWin_1").find((w) => own.includes(w.pid)));
+	const box = await until("the question", () => ask("windows", 0, "Chrome_WidgetWin_").find((w) => own.includes(w.pid) && w.rect[2] > 100));
 	await sleep(1500);
 	picture("4 microphone");
 	const allow = ask("find", box.hwnd, "Allow").find((e) => e.rect[2] > 0);
 	if (allow) probe("input", "click", ...middle(allow.rect));
 	else {
-		probe("input", "click", box.rect[0] + box.rect[2] / 2, box.rect[1] + 20);
-		for (let i = 0; i < 6 && (await page.run("window.got")) === null; i++) { probe("input", "keys", 0x09); await sleep(200); }
-		console.log("no Allow button for UI Automation");
+		console.log("no Allow button for UI Automation: pressed where the picture has it, in the lower right corner");
+		probe("input", "click", box.rect[0] + box.rect[2] - 49, box.rect[1] + box.rect[3] - 37);
 	}
 	const got = await until("the answer", () => page.run("window.got"), 5000).catch(() => "no answer");
 	picture("5 microphone answered");
@@ -149,12 +148,13 @@ test("a real drop from another window: a file onto the widget, and beside its zo
 
 test("the shipped launcher: the default browser opens a link, and the address is requested once", { skip }, async () => {
 	const other = await server({ "*": "elsewhere" });
-	const s = await server({ "*": `<a id=a href="${other.base}/once">out</a>` });
+	const s = await server({ "*": `<a href="${other.base}/once" style="position:fixed;inset:0;background:#def">out</a>` });
 	const a = app({ url: `${s.base}/at/x` });
 	await installed(a);
-	const { page } = await opened(a.id, { debug: true, show: 1 });
-	await page.is("/at/x");
-	await page.click("#a");
+	const { now } = await opened(a.id, { show: 1 }); // the shipped exe, so without the debugging port
+	await until("the page", () => s.hits("/at/x"));
+	await sleep(1500);
+	probe("input", "click", ...middle(now().rect));
 	await until("the browser asks for it", () => other.hits("/once"), 30000);
 	await sleep(2000);
 	assert.equal(other.hits("/once"), 1);
@@ -163,6 +163,19 @@ test("the shipped launcher: the default browser opens a link, and the address is
 	await closed(a.id);
 	shell("Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force");
 });
+
+// Until nothing more goes onto it: Windows holds some of a disk back at first and says less is free. Then `leave` bytes less.
+function fill(file, leave) {
+	const f = openSync(file, "w");
+	let size = 0;
+	for (let piece = 1 << 20; piece >= 4096; piece >>= 1)
+		for (;;) {
+			try { size += writeSync(f, Buffer.alloc(piece, 1)); fsyncSync(f); } catch { break; }
+		}
+	ftruncateSync(f, Math.max(0, size - leave));
+	closeSync(f);
+	return size - leave;
+}
 
 test("a full disk: words, and nothing half made", { skip }, async () => {
 	await uninstall("pitest0000000000");
@@ -177,8 +190,7 @@ test("a full disk: words, and nothing half made", { skip }, async () => {
 		const free = Number(shell(`(Get-Volume -FilePath '${mount}').SizeRemaining`));
 		const kept = app({ name: "PiTest Kept" });
 		await installed(kept);
-		writeFileSync(join(mount, "filler"), Buffer.alloc(Math.max(0, Number(shell(`(Get-Volume -FilePath '${mount}').SizeRemaining`)) - 60000)));
-		console.log(`disk of ${free} bytes filled`);
+		console.log(`disk of ${free} bytes, filled with ${fill(join(mount, "filler"), 60000)}`);
 		const answer = await command(logging, "--install", packed(app({ name: "PiTest Full" })));
 		assert.deepEqual([answer.code, answer.ok], [1, false]);
 		assert.match(answer.error, /could not be (written|made) \(Windows error 112/);
@@ -195,7 +207,7 @@ test("a full disk: words, and nothing half made", { skip }, async () => {
 		const { page, pid } = await opened(w.id, { debug: true, show: 1 });
 		await page.is("/at/x");
 		await until("the widget", () => page.run("ready"));
-		writeFileSync(join(mount, "filler"), Buffer.alloc(Math.max(0, Number(shell(`(Get-Volume -FilePath '${mount}').SizeRemaining`)) - 300000)));
+		fill(join(mount, "filler"), 1000000);
 		await page.run(`inFrame('save(new Blob([new Uint8Array(6000000)]), "book.xlsx")')`);
 		await answerSave(await saveDialog(w.id), file);
 		pressIn(await until("replace?", () => dialogOf(pid, "Confirm Save As")), "Yes");
