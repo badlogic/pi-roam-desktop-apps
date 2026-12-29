@@ -71,7 +71,9 @@ test("signed in and remembered after a restart, also when it was killed right af
 		try {
 			await until("the page, signed in", () => pi.isUp(), 8000);
 			const kept = await pi.page('return localStorage.getItem("kept") + "," + localStorage.getItem("hidden")');
-			console.log(`after ${end}: cookie kept, localStorage ${kept}`);
+			const token = await pi.page('return localStorage.getItem("sign-in") !== null');
+			console.log(`after ${end}: cookie kept, localStorage ${kept}, Pi's sign-in in localStorage ${token ? "kept" : "LOST"}`);
+			if (end !== "KILL") assert.ok(token);
 			if (end !== "KILL") assert.equal(kept, `${end},yes`, "also what the page saved as it went");
 		} catch (error) {
 			console.log(`after ${end}:`, pi.requests.slice(from));

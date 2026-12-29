@@ -191,7 +191,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 				"You can move it to the Trash: it is in Applications in your home folder, under Pi Apps.",
 				"\(told)",
 				"“\(app.name)” is removed from this Mac",
-				"Your Pi could not be told. It still lists the app under Your apps: remove it there too.",
+				"Your Pi could not be told. The app may still be listed in Your apps on your Pi: remove it there too.",
 			]
 			shell.currentDirectoryURL = URL(filePath: "/")
 			shell.terminationHandler = { [weak self] _ in

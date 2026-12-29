@@ -13,6 +13,9 @@ on:
         description: Break each rule on purpose and expect its test to fail, in place of the tests
         type: boolean
         default: false
+      only:
+        description: Run only this file of launcher/macos/test, such as removing
+        type: string
 
 permissions:
   contents: read
@@ -52,25 +55,26 @@ jobs:
             cmp bin/pi-app-macos macos/build/pi-app || echo "::warning::launcher/bin/pi-app-macos is not what these sources build here"
           fi
       - name: The rules
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (!inputs.only || inputs.only == 'rules') }}
         run: node --test --test-reporter=spec test/rules.test.mjs
       - name: The scripts
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (!inputs.only || inputs.only == 'scripts') }}
         run: node --test --test-reporter=spec test/scripts.test.mjs
       - name: The app on the screen
         timeout-minutes: 18
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (!inputs.only || inputs.only == 'window') }}
         run: node --test --test-reporter=spec test/window.test.mjs
       - name: Files
         timeout-minutes: 12
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (!inputs.only || inputs.only == 'files') }}
         run: node --test --test-reporter=spec test/files.test.mjs
       - name: Removing
         timeout-minutes: 12
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (!inputs.only || inputs.only == 'removing') }}
         run: node --test --test-reporter=spec test/removing.test.mjs
       - name: What Gatekeeper says
         timeout-minutes: 3
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (!inputs.only || inputs.only == 'gatekeeper') }}
         run: |
           mkdir -p "$SHOTS"
           app=$(node -e 'import("./test/lib.mjs").then(async (l) => console.log((await l.install(l.folder({ name: "Gatekeeper" }))).json.app))')

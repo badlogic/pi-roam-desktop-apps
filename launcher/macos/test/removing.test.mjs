@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { appsOf, bundleId, dataOf, never, newId, pids, quit, screenshot, sh, temp, ui, uninstall, uninstallAndTell, until } from "./lib.mjs";
+import { appsOf, bundleId, dataOf, never, newId, pids, quit, screenshot, sh, temp, tool, ui, uninstall, uninstallAndTell, until } from "./lib.mjs";
 import { leftovers, open, other, pi, start, test } from "./screen.mjs";
 
 const REMOVED = "/_pi-roam/sign-in/desktop-app/removed";
@@ -20,13 +20,9 @@ async function remove(app, name, button = "Remove") {
 	return text;
 }
 const gone = (app) => !existsSync(app.path) && pids(app.id).length === 0 && !existsSync(dataOf(app.id));
-/** The last word of an app that is gone: a process of its program, without a bundle. */
-const lastWord = (what) => {
-	const pid = sh("pgrep", "-f", "pi-app --say").out.trim().split("\n").at(-1);
-	if (!pid) return { code: 1, out: "" };
-	return sh("osascript", "-e", `with timeout of 5 seconds\ntell application "System Events" to tell (first process whose unix id is ${pid}) to ${what}\nend timeout`);
-};
-const said = () => lastWord("get value of static texts of window 1");
+/** The process that says the last word of an app that is gone, and what it says. */
+const speaker = () => sh("pgrep", "-f", "/pi-app --say").out.trim().split("\n").at(-1);
+const said = () => (speaker() ? tool("texts", speaker()) : "");
 const signedIn = async (secret, more = {}) => {
 	pi.open = false;
 	pi.removed = [];
@@ -46,7 +42,7 @@ test("Remove This App asks once, tells the Pi, and leaves nothing", async () => 
 	assert.equal(pi.removed.length, 1, "the Pi ended this sign-in");
 	assert.ok(session && !pi.signedIn.has(pi.removed[0]));
 	await until("nothing left", () => leftovers(app.id).length === 0);
-	await never("a last word", () => /pi-app|removed/.test(said().out) && said().code === 0, 2000);
+	await never("a last word", () => speaker(), 2000);
 });
 
 test("the Pi can't be told: the app goes all the same, and says so", async () => {
@@ -65,11 +61,12 @@ test("the Pi can't be told: the app goes all the same, and says so", async () =>
 		await remove(app, "Budget");
 		await until(`removed: ${what}`, () => gone(app), 14000);
 		console.log(`${what}: gone after ${Date.now() - asked} ms`);
-		const last = await until("the last word", () => said().code === 0 && said().out);
-		assert.match(last, /“Budget” is removed from this Mac.*could not be told.*Your apps/);
+		const last = await until(`the last word (${sh("pgrep", "-fl", "--", "--say").out.trim()})`, () => said());
+		assert.match(last, /“Budget” is removed from this Mac[^]*could not be told[^]*may still be listed in Your apps/);
 		if (what === "no answer") screenshot("not-told");
-		lastWord("click button 1 of window 1");
-		await until("the last word read", () => said().code !== 0);
+		const [x, y, w, h] = tool("find", speaker(), "OK").split(" ").map(Number);
+		tool("click", x + w / 2, y + h / 2);
+		await until("the last word read", () => !speaker());
 		delete pi.pages[REMOVED];
 		Object.assign(pi, { status: 0, first: undefined });
 		await until("nothing left", () => leftovers(app.id).length === 0);
@@ -241,7 +238,7 @@ test("the sweep touches nothing it does not know", async () => {
 	process.kill(pids(running.id)[0], "SIGTERM");
 	await until("gone", () => !pi.isUp());
 	await sweep(by);
-	assert.deepEqual(leftovers(running.id), []);
+	await until("swept", () => leftovers(running.id).length === 0);
 	for (const name of Object.keys(mine)) rmSync(join(root, name), { recursive: true });
 	assert.ok(statSync(third.path).isDirectory());
 });

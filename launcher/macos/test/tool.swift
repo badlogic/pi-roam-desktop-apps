@@ -79,6 +79,17 @@ case "windows":  // <pid>: x y width height of its windows on the screen, the fr
 case "everything":  // every window on the screen, for a report of what covers it
 	let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
 	for window in all { print(window[kCGWindowOwnerName as String] ?? "", window[kCGWindowLayer as String]!, window[kCGWindowBounds as String]!) }
+case "texts":  // <pid>: every text its windows show
+	func walk(_ element: AXUIElement, _ depth: Int) {
+		var value: AnyObject?
+		AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
+		if value as? String == kAXStaticTextRole, AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success {
+			print(value as? String ?? "")
+		}
+		guard depth < 12, AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success else { return }
+		for child in value as? [AXUIElement] ?? [] { walk(child, depth + 1) }
+	}
+	walk(AXUIElementCreateApplication(pid_t(args[2])!), 0)
 case "find":  // <pid> <name>: x y width height of what has that name on the screen
 	if let r = find(AXUIElementCreateApplication(pid_t(args[2])!), args[3]) { print(r.minX, r.minY, r.width, r.height) }
 case "drag":  // from x y to x y, as slowly as a hand

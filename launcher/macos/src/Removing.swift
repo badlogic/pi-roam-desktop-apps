@@ -58,6 +58,11 @@ final class Farewell: NSObject, WKNavigationDelegate {
 		if !own, action.targetFrame?.isMainFrame != false { end("the Pi sent it to another site") }
 	}
 
+	/// For whoever reads what uninstall.sh wrote.
+	private func note(_ what: String) { fputs("Telling the Pi: \(what)\n", stderr) }
+	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { note("started") }
+	func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { note("the page is here") }
+
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
 		end(error.localizedDescription)
 	}

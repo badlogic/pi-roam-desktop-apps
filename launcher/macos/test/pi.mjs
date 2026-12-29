@@ -65,7 +65,7 @@ export async function startPi({ host = "127.0.0.1", port = 0 } = {}) {
 		start: () => `<!doctype html><title>Signing in</title><p>Signing in
 			<script>(async () => {
 				const answer = await fetch("/redeem", { method: "POST", body: location.hash.slice(1) });
-				if (answer.ok) location.replace(await answer.text()); else document.body.textContent = "This link does not work.";
+				if (answer.ok) { const { open, token } = await answer.json(); localStorage.setItem("sign-in", token); location.replace(open); } else document.body.textContent = "This link does not work.";
 			})()</script>`,
 	};
 
@@ -103,16 +103,18 @@ export async function startPi({ host = "127.0.0.1", port = 0 } = {}) {
 				pi.secrets.delete(data);
 				const name = Math.random().toString(36).slice(2);
 				pi.signedIn.add(name);
-				return send(200, "text/plain", to, { "set-cookie": `session=${name}; Path=/; HttpOnly; Max-Age=31536000` });
+				return send(200, "application/json", JSON.stringify({ open: to, token: name }), { "set-cookie": `session=${name}; Path=/; HttpOnly; Max-Age=31536000` });
 			}
 			if (url.pathname === "/widget") return send(200, "text/html", WIDGET, { "content-security-policy": FRAME_CSP });
 			// The page that ends an app's sign-in, and what it asks (docs/design.md, "Removing").
 			if (url.pathname === "/_pi-roam/sign-in/desktop-app/removed") {
 				if (request.method === "GET") {
-					return send(200, "text/html", `<!doctype html><p>Removing<script>fetch(location.pathname, { method: "POST" }).then((answer) => (location.hash = answer.ok ? "done" : "failed"), () => (location.hash = "failed"))</script>`);
+					return send(200, "text/html", `<!doctype html><p>Removing<script>fetch(location.pathname, { method: "POST", headers: { authorization: "Bearer " + localStorage.getItem("sign-in") } }).then((answer) => (location.hash = answer.ok ? "done" : "failed"), () => (location.hash = "failed"))</script>`);
 				}
-				const known = pi.signedIn.delete(session);
-				if (known) pi.removed.push(session);
+				// Pi keeps a browser's sign-in in localStorage: that is what has to be there.
+				const token = (request.headers.authorization ?? "").replace("Bearer ", "");
+				const known = pi.signedIn.delete(token);
+				if (known) pi.removed.push(token);
 				return send(known ? 200 : 401, "text/plain", "");
 			}
 			if (pi.pages[url.pathname]) return pi.pages[url.pathname](send, response, request);

@@ -14,6 +14,8 @@ final class Downloads: NSObject, WKDownloadDelegate {
 		/// The folder it comes into, once the person chose where it goes; gone when it ended.
 		var folder: URL?
 		var target: URL?
+		/// How large it is, if the Pi said.
+		var size: Int64 = -1
 		/// Whether the person said yes to replacing the file there.
 		var replaces = false
 	}
@@ -82,6 +84,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
 				let folder = try Self.folder(for: target)
 				self.running[key]?.folder = folder
 				self.running[key]?.target = target
+				self.running[key]?.size = response.expectedContentLength
 				self.running[key]?.replaces = FileManager.default.fileExists(atPath: target.path)
 				completionHandler(folder.appending(path: "download"))
 			} catch {
@@ -129,9 +132,9 @@ final class Downloads: NSObject, WKDownloadDelegate {
 	private static func reason(_ error: any Error, _ saving: Saving) -> String {
 		guard (error as NSError).code == NSURLErrorCancelled else { return error.localizedDescription }
 		let room = saving.folder.flatMap { try? $0.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity }
-		let progress = saving.download.progress
-		let missing = max(progress.totalUnitCount - progress.completedUnitCount, 1 << 20)
-		return room.map { Int64($0) < missing } == true ? "There is not enough room on the disk." : "It was cut off."
+		// What came of it is gone from the disk by now, so all of it has to have room.
+		if saving.size < 0 { return "It was cut off, or the disk is full." }
+		return room.map { Int64($0) < saving.size } == true ? "There is not enough room on the disk." : "It was cut off."
 	}
 
 	func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
