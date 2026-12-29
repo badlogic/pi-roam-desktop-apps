@@ -26,8 +26,8 @@ const RULES = [
 	[
 		"only the app itself goes on with a used link",
 		"sign-in.ts",
-		"found.items.some(({ signIn }) => signIn === me.signIn)",
-		"true",
+		"own?.app === app && own.person === person",
+		"own?.person === person",
 		"sign-in",
 	],
 	[
@@ -372,6 +372,57 @@ const RULES = [
 		"location.assign(answer.open)",
 		"window",
 	],
+	[
+		"an app ends itself, no other",
+		"sign-in.ts",
+		"signIn === me.signIn && provider === DESKTOP_APP",
+		"provider === DESKTOP_APP",
+		"sign-in",
+	],
+	[
+		"a browser is no app that is removed",
+		"sign-in.ts",
+		"signIn === me.signIn && provider === DESKTOP_APP",
+		"signIn === me.signIn",
+		"sign-in",
+	],
+	[
+		"an app removed on its computer goes from the list",
+		"sign-in.ts",
+		"await (await ctx.get(AppsStore, {})).remove(own, ctx);",
+		"",
+		"sign-in",
+	],
+	[
+		"an app removed on its computer is signed out",
+		"sign-in.ts",
+		"await (await ctx.get(SignInFlow, {})).revokeIdentity({ provider: DESKTOP_APP, subject: own.app }, ctx);",
+		"",
+		"sign-in",
+	],
+	[
+		"the launcher hears when the Pi was not told",
+		"sign-in-page.ts",
+		'location.hash = isDone ? "done" : "failed";',
+		'location.hash = "done";',
+		"window",
+	],
+	[
+		"an uninstall from the Pi says that it knows",
+		"computers.ts",
+		'pi-app.exe`, "--uninstall", app, "--known"]',
+		'pi-app.exe`, "--uninstall", app]',
+		"install",
+	],
+	["so on a Mac", "computers.ts", '/uninstall.sh`, app, "--known"]', "/uninstall.sh`, app]", "install"],
+	[
+		"how to remove an app is said where the Pi doesn't reach",
+		"apps-section.tsx",
+		"!row.connected && row.system === system",
+		"row.system === system",
+		"sheet",
+	],
+	["what is gone says how its app is removed", "window-guard.tsx", "isGone && !isElsewhere", "false", "window"],
 ];
 
 const only = process.argv[2] ?? "";
@@ -393,6 +444,7 @@ for (const [name, file, find, replace, test] of RULES.filter(([name]) => name.in
 		cwd: copy,
 		encoding: "utf8",
 		timeout: 180_000,
+		killSignal: "SIGKILL",
 	});
 	const failed = [...ran.stdout.matchAll(/^\s*✖ (.*) \([\d.]+ms\)$/gm)].map(([, title]) => title);
 	const isCaught = failed.length > 0;

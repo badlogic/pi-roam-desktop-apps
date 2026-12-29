@@ -47,11 +47,33 @@ good any more.
 Every app is a sign-in of its own: you see it among your sign-ins, and ending it there ends the app alone. Someone you
 share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
 
-**Your settings → Desktop apps** lists your apps. There you
+**Your settings → Desktop apps** lists your apps, where each is and when it was last opened. One that is signed out gets a
+**New sign-in** there, the way it came: on the connected computer, or by a new download.
 
-- **Remove** one: it signs out at once and is taken off its computer when that is connected. From any other computer you
-  remove it in the app window's own menu.
-- give one that is signed out a **New sign-in**, the way it came: on the connected computer, or by a new download.
+## Remove an app
+
+Remove it where you remove any other app. Its icon, its window's data and its sign-in go; what you made in it stays on
+your Pi.
+
+- **Windows:** Settings, Installed apps. Or **Remove this app...** in the menu of the app's window (a press on its icon
+  at the top left).
+- **Mac:** drag it from Applications, Pi Apps to the Trash. Or **Remove This App...** in the app's menu.
+- **In your Pi:** your list of apps, **Remove**. It signs out at once. From a connected computer it is taken off too; on
+  any other its icon stays until you remove it there.
+
+An app removed on its computer tells your Pi, which drops it from the list. It can't when the Pi isn't reachable, when
+the app was never opened, or when it went into a Mac's Trash: then it stays in the list until you remove it there.
+
+## Files on your computer
+
+A widget can work with files of your computer: cut a video, read a table, change a picture.
+
+- **Open:** choose a file in the widget, or drag one onto it from Explorer or Finder. Nothing of it leaves your computer
+  unless the widget sends it somewhere.
+- **Save:** your Pi asks first, then the system's dialog asks where. Choose the file you opened to save over it.
+- An app reads no file you didn't give it, and writes none without asking each time.
+
+Saving needs a Pi whose widgets have `pi.download`. Pi Roam 1.12.0 does not have it yet.
 
 ## What it needs
 

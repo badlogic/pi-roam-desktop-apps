@@ -6,6 +6,9 @@
 //   place without a word.
 // - It is good only while its person has a sign-in from before it was made. So End sign-ins, which ends them all, ends
 //   every app that never started too, and signing out of one browser doesn't.
+//
+// The way out is here too (`removed`): a launcher that removes an app opens that page in the app's own browser data, and
+// the app the page is signed in as ends. The sign-in alone says which: no page can end another app.
 
 import {
 	type Ctx,
@@ -21,7 +24,7 @@ import { APP_ID } from "./app-file.ts";
 import { windowPath } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { AppId } from "./own.ts";
-import { SIGN_IN_STYLES, signInPage } from "./sign-in-page.ts";
+import { removedPage, SIGN_IN_STYLES, signInPage } from "./sign-in-page.ts";
 import { AppsStore, type StoredApp } from "./store.ts";
 import { mayRead, targetOf } from "./targets.ts";
 
@@ -63,6 +66,18 @@ export const desktopAppProvider: SignInProvider = {
 			body: signInPage(`${SIGN_IN_PREFIX}${DESKTOP_APP}/`, nonce),
 			headers: { "Cache-Control": "no-store" },
 		}),
+		"GET /removed": async ({ nonce }) => ({
+			kind: "html",
+			body: removedPage(`${SIGN_IN_PREFIX}${DESKTOP_APP}/`, nonce),
+			headers: { "Cache-Control": "no-store" },
+		}),
+		"POST /removed": async (_request, ctx) => {
+			const own = await signedInApp(ctx);
+			if (own === undefined) return REFUSED;
+			await (await ctx.get(AppsStore, {})).remove(own, ctx);
+			await (await ctx.get(SignInFlow, {})).revokeIdentity({ provider: DESKTOP_APP, subject: own.app }, ctx);
+			return { kind: "json", value: {}, headers: NO_STORE };
+		},
 		"GET /page.css": async () => ({
 			kind: "bytes",
 			mime: "text/css; charset=utf-8",
@@ -133,8 +148,8 @@ export async function signInApp(app: StoredApp, ctx: Ctx): Promise<string | unde
 /** How many sign-ins a read takes; an app has one, two while a new start takes the place of the one before. */
 const SIGN_INS_PAGE = 100;
 
-/** Whether `person` has a sign-in that was made by the time `at` and never ended. */
-export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx): Promise<boolean> {
+/** Every sign-in of `person`, the last used first. */
+async function* signInsOf(person: PersonId, ctx: Ctx) {
 	const { rows } = await ctx.get(SignIns, {});
 	let after: string | undefined;
 	do {
@@ -144,18 +159,29 @@ export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx): Pr
 			ctx,
 			after === undefined ? {} : { after },
 		);
-		if (page.items.some(({ createdAt }) => createdAt <= at)) return true;
+		yield* page.items;
 		after = page.next;
 	} while (after !== undefined);
+}
+
+/** Whether `person` has a sign-in that was made by the time `at` and never ended. */
+export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx): Promise<boolean> {
+	for await (const { createdAt } of signInsOf(person, ctx)) if (createdAt <= at) return true;
 	return false;
 }
 
-/** Whether the request comes from a browser signed in as `app`, for its person. */
-async function isSignedInAs(app: StoredApp, ctx: Ctx): Promise<boolean> {
+/** The app the request is signed in as, and its person. */
+async function signedInApp(ctx: Ctx): Promise<{ readonly app: AppId; readonly person: PersonId } | undefined> {
 	// The server authenticated it (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as PiRoamPrincipal | undefined;
-	if (me?.kind !== "person" || me.person !== app.person || me.signIn === undefined) return false;
-	const { rows } = await ctx.get(SignIns, {});
-	const found = await rows.ofIdentity.page({ provider: DESKTOP_APP, subject: app.app }, SIGN_INS_PAGE, ctx);
-	return found.items.some(({ signIn }) => signIn === me.signIn);
+	if (me?.kind !== "person" || me.signIn === undefined) return undefined;
+	for await (const { signIn, provider, subject } of signInsOf(me.person, ctx))
+		if (signIn === me.signIn && provider === DESKTOP_APP) return { app: subject as AppId, person: me.person };
+	return undefined;
+}
+
+/** Whether the request comes from a browser signed in as `app`, for its person. */
+async function isSignedInAs({ app, person }: StoredApp, ctx: Ctx): Promise<boolean> {
+	const own = await signedInApp(ctx);
+	return own?.app === app && own.person === person;
 }

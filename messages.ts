@@ -92,8 +92,8 @@ const en = {
 	stateInstalling: "being installed",
 	stateUnsure: "the connection ended while it was installed",
 	stateFetch: "not downloaded yet",
-	stateWaiting: "not opened yet",
-	stateIn: (at: number) => `last used ${formatTime(at, DAY)}`,
+	stateWaiting: "never opened",
+	stateIn: (at: number) => `last opened ${formatTime(at, DAY)}`,
 	stateOut: "signed out",
 	stateLate: "never opened in time",
 	stateGone: "what it showed was deleted",
@@ -103,11 +103,13 @@ const en = {
 	removeOf: (name: string) => `Remove ${name}`,
 	removeAsk: (name: string) => `Remove ${name}?`,
 	removeOn: (computer: string) => `It signs out at once and is taken off ${computer}.`,
-	removeDownload:
-		"It signs out at once. Its icon stays on the computer until you remove it there, in the app window's menu.",
+	removeThere: (how: string) =>
+		`It signs out at once. Its icon stays on its computer until you remove it there. ${how}`,
+	howWindows: "On Windows: Settings, Installed apps, or the menu of the app's window.",
+	howMac: "On a Mac: drag it from Applications, Pi Apps to the Trash, or use the app's menu.",
 	removed: (name: string) => `${name} is removed.`,
-	removedIcon: (name: string) =>
-		`${name} is signed out. Its icon may still be on the computer: remove it there, in the app window's menu.`,
+	removedIcon: (name: string, how: string) =>
+		`${name} is signed out. If its icon is still on the computer, remove it there. ${how}`,
 	removedWhy: (name: string, why: string) =>
 		`${name} is signed out, but its icon could not be taken off the computer: ${why}`,
 
@@ -134,6 +136,7 @@ const en = {
 
 	goneTitle: "This isn't here any more",
 	goneText: "It was deleted, moved, or is no longer shared with you.",
+	goneRemove: "You can remove this app in its window's menu.",
 	failedTitle: "This didn't open",
 	backTo: (name: string) => `Back to ${name}`,
 };
@@ -220,8 +223,8 @@ const de: typeof en = {
 	stateInstalling: "wird installiert",
 	stateUnsure: "die Verbindung brach beim Installieren ab",
 	stateFetch: "noch nicht heruntergeladen",
-	stateWaiting: "noch nicht geöffnet",
-	stateIn: (at) => `zuletzt benutzt ${formatTime(at, DAY)}`,
+	stateWaiting: "nie geöffnet",
+	stateIn: (at) => `zuletzt geöffnet ${formatTime(at, DAY)}`,
 	stateOut: "abgemeldet",
 	stateLate: "nie rechtzeitig geöffnet",
 	stateGone: "was sie zeigte, wurde gelöscht",
@@ -231,11 +234,13 @@ const de: typeof en = {
 	removeOf: (name) => `${name} entfernen`,
 	removeAsk: (name) => `${name} entfernen?`,
 	removeOn: (computer) => `Die App wird sofort abgemeldet und von ${computer} entfernt.`,
-	removeDownload:
-		"Die App wird sofort abgemeldet. Ihr Symbol bleibt auf dem Computer, bis du sie dort im Menü ihres Fensters entfernst.",
+	removeThere: (how) =>
+		`Die App wird sofort abgemeldet. Ihr Symbol bleibt auf ihrem Computer, bis du sie dort entfernst. ${how}`,
+	howWindows: "Unter Windows: Einstellungen, Installierte Apps, oder das Menü des App-Fensters.",
+	howMac: "Auf einem Mac: Zieh sie aus Programme, Pi Apps in den Papierkorb, oder nimm das Menü der App.",
 	removed: (name) => `${name} ist entfernt.`,
-	removedIcon: (name) =>
-		`${name} ist abgemeldet. Das Symbol ist vielleicht noch auf dem Computer: Entferne die App dort im Menü ihres Fensters.`,
+	removedIcon: (name, how) =>
+		`${name} ist abgemeldet. Ist das Symbol noch auf dem Computer, entferne die App dort. ${how}`,
 	removedWhy: (name, why) => `${name} ist abgemeldet, ließ sich aber nicht vom Computer entfernen: ${why}`,
 
 	noTarget: "Das gibt es nicht mehr, oder es ist nicht mehr mit dir geteilt.",
@@ -261,6 +266,7 @@ const de: typeof en = {
 
 	goneTitle: "Das gibt es hier nicht mehr",
 	goneText: "Es wurde gelöscht, verschoben oder ist nicht mehr mit dir geteilt.",
+	goneRemove: "Du kannst diese App im Menü ihres Fensters entfernen.",
 	failedTitle: "Das ließ sich nicht öffnen",
 	backTo: (name) => `Zurück zu ${name}`,
 };
@@ -279,6 +285,8 @@ export const SIGNED_OUT_TEXTS = {
 			"In your Pi open Your settings, Desktop apps. Choose New sign-in for this app, or remove it and install it again.",
 		other: "This browser is signed in to your Pi already",
 		otherText: "The link is for the app's own window and stays good. Open the app by its icon.",
+		removed: "The app is removed from your Pi",
+		notRemoved: "Your Pi still lists this app",
 		failed: "Your Pi didn't answer",
 		tryAgain: "Try again",
 		signedOut: "This app is signed out",
@@ -292,6 +300,8 @@ export const SIGNED_OUT_TEXTS = {
 			"Öffne in deinem Pi „Deine Einstellungen“, dann „Desktop-Apps“. Wähle für diese App „Neu anmelden“, oder entferne sie und installiere sie neu.",
 		other: "Dieser Browser ist schon in deinem Pi angemeldet",
 		otherText: "Der Link ist für das Fenster der App und bleibt gültig. Öffne die App über ihr Symbol.",
+		removed: "Die App ist aus deinem Pi entfernt",
+		notRemoved: "Dein Pi führt diese App noch",
 		failed: "Dein Pi antwortet nicht",
 		tryAgain: "Noch einmal versuchen",
 		signedOut: "Diese App ist abgemeldet",

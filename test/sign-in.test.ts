@@ -107,6 +107,13 @@ async function newPerson(name: string, role: "viewer" | "editor" | "none" = "vie
 	return made;
 }
 
+/** The token of a browser that `who` signs in now. */
+const browser = (who: PagePerson) =>
+	w.server.host.root(async (ctx) => {
+		const args = { person: who.person, name: who.name, provider: "test", subject: "x", label: "" };
+		return (await (await ctx.get(SignIns, {})).issue({ ...args, kind: "browser" }, ctx)).token;
+	}, context);
+
 /** The person's sign-ins now, and what ends them. */
 const signInsOf = ({ person }: PagePerson) =>
 	w.server.host.root(async (ctx) => {
@@ -115,6 +122,76 @@ const signInsOf = ({ person }: PagePerson) =>
 	}, context);
 const endSignIns = ({ person }: PagePerson) =>
 	w.server.host.root(async (ctx) => (await ctx.get(SignIns, {})).revokeOf({ persons: [person] }, ctx), context);
+
+describe("an app that is removed on its computer", () => {
+	const removed = (token?: string) =>
+		request(w, "/_pi-roam/sign-in/desktop-app/removed", { method: "POST", ...(token && { token }) });
+
+	it("ends its own sign-in and goes from the list, once; its person's others stay", async () => {
+		const ann = await newPerson("Ann");
+		const [one, other] = [await macApp(ann, "Going"), await macApp(ann, "Staying")];
+		const [going, staying] = [(await redeem(w, one.token)).token!, (await redeem(w, other.token)).token!];
+		const next = await mine(w, ann, (apps, ctx) => apps.renew({ app: one.app }, ctx));
+		assert.ok(next.kind === "macos");
+		const answer = await removed(going);
+		assert.deepEqual(
+			[answer.status, answer.headers.get("cache-control"), await answer.text()],
+			[200, "no-store", "{}"],
+		);
+		assert.equal(await whoIs(w, going), null);
+		assert.match(await says(pathOf(next)), USED, "nothing of it is good any more");
+		assert.ok(await whoIs(w, staying));
+		assert.deepEqual(
+			(await listed(w, ann)).map(({ name }) => name),
+			["Staying"],
+		);
+		assert.notEqual((await removed(going)).status, 200, "the same again changes nothing");
+		assert.deepEqual(
+			(await listed(w, ann)).map(({ name }) => name),
+			["Staying"],
+		);
+		assert.ok(await whoIs(w, staying));
+	});
+
+	it("is nobody else's to end: refused for a browser, another person, the server and nobody, and nothing changes", async () => {
+		const ann = await newPerson("Ann");
+		const { app, token } = await macApp(ann, "Stays");
+		const signIn = (await redeem(w, token)).token!;
+		const before = await signInsOf(ann);
+		const others = [
+			await browser(ann),
+			w.server.token(w.me),
+			w.server.token({ kind: "server" }),
+			undefined,
+			"nonsense",
+		];
+		for (const each of others) assert.ok([401, 403].includes((await removed(each)).status), String(each?.length));
+		assert.equal(
+			(await request(w, "/_pi-roam/sign-in/desktop-app/removed", { token: signIn })).status,
+			200,
+			"to look at the page ends nothing",
+		);
+		assert.deepEqual(
+			(await listed(w, ann)).map((row) => row.app),
+			[app],
+		);
+		assert.equal((await signInsOf(ann)).length, before.length + 1);
+		assert.ok(await whoIs(w, signIn));
+	});
+
+	it("finds its sign-in among many others, also once its person removed it in the list", async () => {
+		const ann = await newPerson("Ann");
+		const { token, app } = await macApp(ann, "One of many");
+		const signIn = (await redeem(w, token)).token!;
+		for (let at = 0; at < 130; at++) await signedIn(w, ann);
+		await w.server.host.root(
+			async (ctx) => (await ctx.get(AppsStore, {})).remove({ app, person: ann.person }, ctx),
+			context,
+		);
+		assert.equal((await removed(signIn)).status, 200);
+		assert.equal(await whoIs(w, signIn), null);
+	});
+});
 
 describe("a link", () => {
 	it("signs in its person, once, as the app, and opens the app's address", async () => {
@@ -187,11 +264,6 @@ describe("a link", () => {
 		const { token } = await macApp(ann, "Mine");
 		const other = await macApp(ann, "Other");
 		const app = (await redeem(w, other.token)).token!;
-		const browser = async (who: PagePerson) =>
-			w.server.host.root(async (ctx) => {
-				const args = { person: who.person, name: who.name, provider: "test", subject: "x", label: "" };
-				return (await (await ctx.get(SignIns, {})).issue({ ...args, kind: "browser" }, ctx)).token;
-			}, context);
 		for (const signIn of [await browser(ann), await browser(w.me), app, w.server.token({ kind: "server" })])
 			assert.deepEqual(await redeem(w, token, signIn), { status: 409, other: true });
 		assert.ok(await whoIs(w, app));
@@ -492,6 +564,12 @@ describe("the Mac's command", () => {
 		const path = pathOf(await download(await newPerson("Ann"), "macos", "Twice"));
 		const scripts = await Promise.all([says(path), says(path), says(path)]);
 		assert.equal(scripts.filter((script) => startIn(script) !== undefined).length, 1);
+	});
+
+	it("needs its own key: another uses nothing up", async () => {
+		const path = pathOf(await download(await newPerson("Ann"), "macos", "Guessed"));
+		assert.match(await says(`${path.slice(0, path.lastIndexOf("."))}.${"A".repeat(43)}`), USED);
+		assert.ok(startIn(await says(path)));
 	});
 
 	it("runs out after a day", async (t: TestContext) => {

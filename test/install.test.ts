@@ -136,6 +136,8 @@ describe("on a Windows PC", () => {
 		assert.deepEqual(await installed(folder, "windows"), [app]);
 		assert.deepEqual(await mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx)), { icon: "gone" });
 		assert.deepEqual(await installed(folder, "windows"), []);
+		const ran = (await readFile(join(folder, "commands.log"), "utf8")).trim().split("\n").at(-1)!;
+		assert.deepEqual(JSON.parse(ran), ["--uninstall", app, "--known"], "the launcher has nothing to tell the Pi");
 		await refusedWith(
 			mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx)),
 			"noSuchApp",
@@ -197,6 +199,7 @@ describe("on a Mac", () => {
 		assert.equal((await redeem(w, startOf(start).token)).status, 200);
 		assert.deepEqual(await mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx)), { icon: "gone" });
 		assert.deepEqual(await installed(folder, "macos"), []);
+		assert.ok((await readFile(join(folder, "commands.log"), "utf8")).endsWith(`uninstall ${app} --known\n`));
 	});
 
 	it("is refused for a macOS the launcher doesn't run on", async () => {
@@ -406,10 +409,15 @@ describe("when it fails", () => {
 		const signIn = (await redeem(w, token)).token!;
 		await writeFile(join(folder, "hangs"), "");
 		const removing = mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx));
-		while ((await whoIs(w, signIn)) !== null) await new Promise((resolve) => setTimeout(resolve, 5));
-		assert.ok(!(await listed(w, w.me)).some((row) => row.app === app));
-		assert.ok(existsSync(join(folder, "hangs")), "the computer hasn't answered yet");
-		await rm(join(folder, "hangs"));
+		try {
+			for (let left = 1000; (await whoIs(w, signIn)) !== null; left--) {
+				assert.ok(left > 0, "it is signed out while the computer says nothing");
+				await new Promise((resolve) => setTimeout(resolve, 5));
+			}
+			assert.ok(!(await listed(w, w.me)).some((row) => row.app === app));
+		} finally {
+			await rm(join(folder, "hangs"));
+		}
 		assert.deepEqual(await removing, { icon: "gone" });
 	});
 });

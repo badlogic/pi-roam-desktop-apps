@@ -45,6 +45,7 @@ function Cover({ isElsewhere }: { readonly isElsewhere: boolean }) {
 					<EmptyState.Copy>
 						<EmptyState.Title level={1}>{t(isGone ? "goneTitle" : "failedTitle")}</EmptyState.Title>
 						<EmptyState.Description>{page.kind === "failed" ? page.error : t("goneText")}</EmptyState.Description>
+						{isGone && !isElsewhere ? <EmptyState.Description>{t("goneRemove")}</EmptyState.Description> : null}
 					</EmptyState.Copy>
 					{isElsewhere && home !== null ? (
 						<EmptyState.Actions>

@@ -47,6 +47,38 @@ start();`;
 
 /** The page at `path`. */
 export function signInPage(path: string, nonce: string): string {
+	return page(path, nonce, script(path));
+}
+
+/**
+ * The page a launcher opens as it removes its app: it has the server end the app it is signed in as, and says how that
+ * went in its fragment, which is all the launcher reads.
+ */
+export function removedPage(path: string, nonce: string): string {
+	return page(
+		path,
+		nonce,
+		`const texts = ${JSON.stringify(SIGNED_OUT_TEXTS)};
+const language = navigator.language.startsWith("de") ? "de" : "en";
+document.documentElement.lang = language;
+const ended = (isDone) => {
+	document.getElementById("title").textContent = texts[language][isDone ? "removed" : "notRemoved"];
+	location.hash = isDone ? "done" : "failed";
+};
+const kept = localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)});
+if (kept) {
+	fetch(${JSON.stringify(`${path}removed`)}, { method: "POST", headers: { authorization: "Bearer " + kept } }).then(
+		({ ok }) => {
+			if (ok) localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)});
+			ended(ok);
+		},
+		() => ended(false),
+	);
+} else ended(false);`,
+	);
+}
+
+function page(path: string, nonce: string, script: string): string {
 	return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -61,7 +93,7 @@ export function signInPage(path: string, nonce: string): string {
 <button id="again" type="button" hidden></button>
 </main>
 <script nonce="${nonce}">
-${script(path)}
+${script}
 </script>
 </html>
 `;

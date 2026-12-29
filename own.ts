@@ -66,6 +66,8 @@ export const AppRow = obj({
 	state: oneOf("installing", "installed", "unsure", "download"),
 	fetched: bool(),
 	opensUntil: EpochMs,
+	/** Whether it ever signed in. */
+	opened: bool(),
 	lastUsedAt: union([EpochMs, nul()]),
 	gone: bool(),
 	/** Whether it can get a new sign-in: not once its icon was thrown away. */

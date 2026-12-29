@@ -77,8 +77,8 @@ export function uninstallOn(
 	return inFolder(host, system, files, context, deadlines, async (folder) => {
 		const command =
 			system === "windows"
-				? [`${folder}\\pi-app.exe`, "--uninstall", app]
-				: ["/bin/sh", `${folder}/uninstall.sh`, app];
+				? [`${folder}\\pi-app.exe`, "--uninstall", app, "--known"]
+				: ["/bin/sh", `${folder}/uninstall.sh`, app, "--known"];
 		await launcher(host.env, command, "", context, deadlines);
 	});
 }

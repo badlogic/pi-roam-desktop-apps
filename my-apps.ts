@@ -104,7 +104,7 @@ function shown(app: StoredApp, lastUsedAt: AppRow["lastUsedAt"]): AppRow {
 	return {
 		...{ app: app.app, name: app.name, workspace, thing: thing ?? null, system: app.system },
 		...{ computer: app.computer === "" ? null : app.computer, connected: app.machine !== "" },
-		...{ state: app.state, fetched: app.fetched, gone: app.gone, renewable: !app.bare },
+		...{ state: app.state, fetched: app.fetched, gone: app.gone, opened: app.opened, renewable: !app.bare },
 		// A command that waits to be fetched opens as well.
 		...{ opensUntil: app.keyUntil > app.linkUntil ? app.keyUntil : app.linkUntil },
 		...{ createdAt: app.createdAt, lastUsedAt },

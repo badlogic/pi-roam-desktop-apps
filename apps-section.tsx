@@ -66,9 +66,19 @@ function Apps({ apps }: { readonly apps: HeldApps }) {
 					<App apps={apps} key={row.app} row={row} say={say} />
 				))}
 			</RowList>
+			{SYSTEMS.filter((system) => rows.some((row) => !row.connected && row.system === system)).map((system) => (
+				<RowNote data={{ "data-desktop-apps-how": system }} key={system}>
+					{t(HOW[system])}
+				</RowNote>
+			))}
 		</div>
 	);
 }
+
+const SYSTEMS = ["windows", "macos"] as const;
+
+/** How an app is removed on its computer, where the Pi doesn't reach. */
+const HOW = { windows: "howWindows", macos: "howMac" } as const;
 
 /** How an app stands, and whether a new sign-in helps it. */
 function standOf(row: AppRow, now: number) {
@@ -78,7 +88,7 @@ function standOf(row: AppRow, now: number) {
 	if (row.lastUsedAt !== null) return { state: "stateIn", isOut: false } as const;
 	if (row.state === "download" && !row.fetched) return { state: "stateFetch", isOut: true } as const;
 	if (row.opensUntil > now) return { state: "stateWaiting", isOut: false } as const;
-	if (!row.renewable) return { state: "stateLate", isOut: false } as const;
+	if (!row.opened) return { state: "stateLate", isOut: row.renewable } as const;
 	return { state: "stateOut", isOut: true } as const;
 }
 
@@ -114,45 +124,47 @@ function App({
 	const remove = async (ctx: Parameters<HeldApps["plain"]["remove"]>[1]) => {
 		const { icon, why } = await apps.plain.remove({ app }, ctx);
 		if (icon === "gone") say(t("removed", name));
-		else say(why === undefined ? t("removedIcon", name) : t("removedWhy", name, text(why)));
+		else say(why === undefined ? t("removedIcon", name, t(HOW[row.system])) : t("removedWhy", name, text(why)));
 	};
 	return (
 		<>
 			<ValueRow
 				control={
-					<span className={styles.acts}>
-						{isOut ? (
-							<Button
-								aria-label={t("newSignInOf", name)}
-								data-desktop-apps-renew={app}
-								density="compact"
-								hierarchy="secondary"
-								onClick={() => void renew()}
-								pending={action.pending}
-							>
-								{t("newSignIn")}
-							</Button>
-						) : null}
-						<ConfirmPopover
-							act={t("remove")}
-							data={{ "data-desktop-apps-ask": app }}
-							onConfirm={remove}
-							text={computer === null ? t("removeDownload") : t("removeOn", computer)}
-							title={t("removeAsk", name)}
-							trigger={
-								<IconButton aria-label={t("removeOf", name)} data-desktop-apps-remove={app}>
-									<DeleteIcon />
-								</IconButton>
-							}
-						/>
-					</span>
+					<ConfirmPopover
+						act={t("remove")}
+						data={{ "data-desktop-apps-ask": app }}
+						onConfirm={remove}
+						text={
+							row.connected && computer !== null ? t("removeOn", computer) : t("removeThere", t(HOW[row.system]))
+						}
+						title={t("removeAsk", name)}
+						trigger={
+							<IconButton aria-label={t("removeOf", name)} data-desktop-apps-remove={app}>
+								<DeleteIcon />
+							</IconButton>
+						}
+					/>
 				}
 				data={{ "data-desktop-apps-app": app, "data-desktop-apps-state": state }}
 				description={`${where} · ${stands}`}
 				label={name}
 			/>
-			{action.error === undefined && handed === undefined && asks === undefined ? null : (
+			{!isOut && action.error === undefined && handed === undefined && asks === undefined ? null : (
 				<li className={styles.below}>
+					{/* Under the row: beside a long line a phone has no room for it. */}
+					{isOut ? (
+						<Button
+							aria-label={t("newSignInOf", name)}
+							className={styles.again}
+							data-desktop-apps-renew={app}
+							density="compact"
+							hierarchy="secondary"
+							onClick={() => void renew()}
+							pending={action.pending}
+						>
+							{t("newSignIn")}
+						</Button>
+					) : null}
 					<ErrorLine text={action.error} />
 					{asks === undefined ? null : (
 						<OthersAsk

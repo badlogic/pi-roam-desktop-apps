@@ -11,8 +11,20 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
-import { BY, listed, makeComputer, makeDocument, pluginCopy } from "./world.ts";
+import { type PageWorld, pageWorld, saveTo, says, shot, shown } from "./page-world.ts";
+import {
+	BY,
+	ICON,
+	listed,
+	makeComputer,
+	makeDocument,
+	mineSignedIn,
+	pluginCopy,
+	redeem,
+	request,
+	startIn,
+	startOf,
+} from "./world.ts";
 
 let w: PageWorld;
 let plugin: string;
@@ -56,15 +68,6 @@ const COLOUR = `(() => {
 	const canvas = document.querySelector("[data-desktop-apps-sheet] canvas");
 	return [...canvas.getContext("2d").getImageData(12, 96, 1, 1).data].join();
 })()`;
-
-/** Has the browser save what it downloads in `folder`. */
-async function saveTo(b: Browser, folder: string): Promise<void> {
-	const { targetInfos } = (await b.callBrowser("Target.getTargets")) as {
-		readonly targetInfos: readonly { readonly url: string; readonly browserContextId: string }[];
-	};
-	const { browserContextId } = targetInfos.find(({ url }) => url.startsWith(w.page.origin))!;
-	await b.callBrowser("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: folder, browserContextId });
-}
 
 describe("the sheet", () => {
 	it("installs on a connected computer: name, colour and letter chosen; then the app is in the list, and removed", async () => {
@@ -112,7 +115,7 @@ describe("the sheet", () => {
 		await b.wait(shown(`[data-desktop-apps-app="${app.id}"]`));
 		await b.settled(`[data-desktop-apps-app="${app.id}"]`);
 		assert.match(await b.evaluate("location.search"), /modal=pi\.chrome\.me\/desktop-apps/);
-		await b.wait(says("not opened yet"));
+		await b.wait(says("never opened"));
 		await shot(w, "apps-desktop-light");
 		await b.click(`[data-desktop-apps-remove="${app.id}"]`);
 		await b.wait(shown("[data-things-confirm-go]"));
@@ -128,7 +131,7 @@ describe("the sheet", () => {
 		const thing = await makeDocument(w, w.home, "Budget");
 		await openSheet(b, `/at/w/${w.home}/t/${thing}`);
 		await shot(w, "sheet-desktop-dark");
-		await saveTo(b, w.server.home);
+		await saveTo(w, w.server.home);
 		/** The start address in the file saved last, once it is another than `before`. */
 		const saved = async (before?: string): Promise<string> => {
 			for (;;) {
@@ -408,14 +411,59 @@ describe("the list", () => {
 			context,
 		);
 		await b.click("[data-desktop-apps-mine]");
-		await b.wait(shown(`[data-desktop-apps-state="stateOut"]`));
+		await b.wait(shown(`[data-desktop-apps-state="stateLate"]`));
 		await b.settled(`[data-desktop-apps-app="${id}"]`);
 		await shot(w, "apps-phone-dark");
+		const isWhole = await b.evaluate(`(() => {
+			const button = document.querySelector('[data-desktop-apps-renew="${id}"]');
+			const { left, right, top, height } = button.getBoundingClientRect();
+			return [left + 3, right - 3].every((x) => button.contains(document.elementFromPoint(x, top + height / 2)));
+		})()`);
+		assert.equal(isWhole, true, "a long line beside it takes nothing of its button");
 		await b.click(`[data-desktop-apps-renew="${id}"]`);
 		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
 		await b.wait(shown(`[data-desktop-apps-state="stateWaiting"]`));
 		await b.settled("[data-desktop-apps-handed]");
 		await shot(w, "apps-renewed-phone-dark");
+	});
+});
+
+describe("the list, of apps on other computers", () => {
+	it("says when each was last opened, how one is removed there, and how after Remove", async () => {
+		const b = await opened(DESKTOP);
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		const args = { workspace: w.home, icon: ICON };
+		const apps = await mineSignedIn(w, w.me, async (apps, ctx) => {
+			const near = await apps.install({ ...args, name: "On the desk", machine: pc.machine }, ctx);
+			const mac = await apps.download({ ...args, name: "On a Mac", system: "macos" }, ctx);
+			assert.ok(near.kind === "installed" && mac.kind === "macos");
+			return { near: near.app, mac: mac.app, path: new URL(/'([^']+)'/.exec(mac.command)![1]!).pathname };
+		});
+		const lines = () =>
+			b.evaluate<string[]>(
+				'[...document.querySelectorAll("[data-desktop-apps-how]")].map((line) => line.dataset.desktopAppsHow)',
+			);
+		await w.page.open(`/w/${w.home}?modal=pi.chrome.me/desktop-apps`);
+		await b.wait(shown(`[data-desktop-apps-app="${apps.mac}"]`));
+		assert.deepEqual(await lines(), ["macos"], "the Pi itself removes the one on the desk");
+		const { token } = startOf((await installedIn(pc.folder)).start);
+		assert.equal((await redeem(w, token)).status, 200);
+		await b.wait(shown(`[data-desktop-apps-app="${apps.near}"][data-desktop-apps-state="stateIn"]`));
+		await b.wait(says("last opened"));
+		const start = startIn(await (await request(w, apps.path)).text())!;
+		await b.wait(shown(`[data-desktop-apps-app="${apps.mac}"][data-desktop-apps-state="stateWaiting"]`));
+		assert.equal((await redeem(w, start)).status, 200);
+		await b.wait(shown(`[data-desktop-apps-app="${apps.mac}"][data-desktop-apps-state="stateIn"]`));
+		await shot(w, "apps-elsewhere-desktop-light");
+		await b.settled(`[data-desktop-apps-remove="${apps.mac}"]`);
+		await b.click(`[data-desktop-apps-remove="${apps.mac}"]`);
+		await b.wait(shown("[data-things-confirm-go]"));
+		await b.settled("[data-things-confirm-go]");
+		await shot(w, "apps-remove-elsewhere-desktop-light");
+		await b.click("[data-things-confirm-go]");
+		await b.wait(`document.querySelector('[data-desktop-apps-app="${apps.mac}"]') === null`);
+		await b.wait(says("to the Trash"));
+		assert.deepEqual(await lines(), []);
 	});
 });
 
