@@ -52,7 +52,7 @@ import {
 } from "./own.ts";
 import { BadPicture, checkedIcon, type IconPictures } from "./png.ts";
 import { refused, Unsure, wordsOf } from "./said-error.ts";
-import { DESKTOP_APP, newLink } from "./sign-in.ts";
+import { checkMakes, DESKTOP_APP, newLink } from "./sign-in.ts";
 import { APPS_MAX, AppsStore, type StoredApp } from "./store.ts";
 import { mayRead, targetOf } from "./targets.ts";
 
@@ -88,9 +88,18 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 				}),
 				computer: (args, ctx) => mine.computer(args, ctx),
 				reach: async (_args, ctx) => ({ others: mine.reachable(ctx) }),
-				install: ({ machine, knowing, ...app }, ctx) => mine.install(app, machine, knowing, ctx),
-				download: ({ system, ...app }, ctx) => mine.download(app, system, ctx),
-				renew: ({ app, knowing }, ctx) => mine.renew(app, knowing, ctx),
+				install: async ({ machine, knowing, ...app }, ctx) => {
+					await checkMakes(ctx);
+					return mine.install(app, machine, knowing, ctx);
+				},
+				download: async ({ system, ...app }, ctx) => {
+					await checkMakes(ctx);
+					return mine.download(app, system, ctx);
+				},
+				renew: async ({ app, knowing }, ctx) => {
+					await checkMakes(ctx);
+					return mine.renew(app, knowing, ctx);
+				},
 				remove: ({ app }, ctx) => mine.remove(app, ctx),
 			};
 		},

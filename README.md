@@ -48,7 +48,9 @@ Every app is a sign-in of its own: you see it among your sign-ins, and ending it
 share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
 
 **Your settings → Desktop apps** lists your apps, where each is and when it was last opened. One that is signed out gets a
-**New sign-in** there, the way it came: on the connected computer, or by a new download.
+**New sign-in** there, the way it came: on the connected computer, or by a new download. An app that was killed or crashed
+within a second of its first start may have lost its sign-in: **New sign-in** helps there too. Apps themselves can't
+install apps or make new sign-ins: use your Pi in a browser.
 
 ## Remove an app
 

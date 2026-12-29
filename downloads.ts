@@ -13,7 +13,7 @@ import { macFile } from "./launchers.ts";
 import { downloadScript, NO_ADDRESS_SCRIPT, USED_SCRIPT } from "./mac-files.ts";
 import { type AppId, MAC_PATH, WINDOWS_PATH } from "./own.ts";
 import { desktopAppsPlugin } from "./plugin.ts";
-import { appKey, hasSignInFrom, newLink } from "./sign-in.ts";
+import { appKey, checkMakes, hasSignInFrom, newLink } from "./sign-in.ts";
 import { AppsStore, type StoredApp } from "./store.ts";
 import { mayRead, targetOf } from "./targets.ts";
 
@@ -49,6 +49,8 @@ const ONLY_GET: HttpResponse = { kind: "error", status: 405 };
 
 async function windowsFile(request: HttpRequest, origin: string | undefined, ctx: Ctx): Promise<HttpResponse> {
 	if (request.method !== "GET") return ONLY_GET;
+	// The file holds a new sign-in, so no app fetches one.
+	await checkMakes(ctx);
 	const me = ctx.principal as PiRoamPrincipal | undefined;
 	const store = await ctx.get(AppsStore, {});
 	const app = await store.one({ app: request.params.app as AppId }, ctx);

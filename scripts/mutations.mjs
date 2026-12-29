@@ -423,6 +423,36 @@ const RULES = [
 		"sheet",
 	],
 	["what is gone says how its app is removed", "window-guard.tsx", "isGone && !isElsewhere", "false", "window"],
+	[
+		"an app installs none",
+		"my-apps.ts",
+		"await checkMakes(ctx);\n\t\t\t\t\treturn mine.install",
+		"return mine.install",
+		"sign-in",
+	],
+	[
+		"an app downloads none",
+		"my-apps.ts",
+		"await checkMakes(ctx);\n\t\t\t\t\treturn mine.download",
+		"return mine.download",
+		"sign-in",
+	],
+	[
+		"an app renews none",
+		"my-apps.ts",
+		"await checkMakes(ctx);\n\t\t\t\t\treturn mine.renew",
+		"return mine.renew",
+		"sign-in",
+	],
+	["an app fetches no Windows file", "downloads.ts", "await checkMakes(ctx);", "", "sign-in"],
+	["a sign-in that ended makes none", "sign-in.ts", "if (own === null) throw", "if (false) throw", "sign-in"],
+	[
+		"an app links no device",
+		"sign-in.ts",
+		"\tlinksDevices: false,\n",
+		"\tlinksDevices: undefined as never,\n",
+		"sign-in",
+	],
 ];
 
 const only = process.argv[2] ?? "";
