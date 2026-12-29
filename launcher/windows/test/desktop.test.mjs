@@ -32,6 +32,8 @@ test("a real double click on the Desktop: the window comes to the front, also wh
 		// Beside the icons, so that these can be clicked again.
 		writeFileSync(join(appFolder(x.id), "window.json"), JSON.stringify({ v: 1, x: 400, y: 60, w: 500, h: 400, maximized: false }));
 	}
+	// The build machine's own console opens anywhere, over the icons too.
+	for (const w of ask("windows", 0, "CASCADIA_HOSTING_WINDOW_CLASS")) probe("show", w.hwnd, 7);
 	await sleep(1500);
 	await doubleClick(a.name);
 	await until("A in front", () => windowsOf(a.id)[0]?.foreground);
