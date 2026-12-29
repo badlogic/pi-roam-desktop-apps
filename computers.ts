@@ -2,13 +2,19 @@
 // its own on the computer, which is removed whatever happens: an app's start address lies in it. What depends on the app
 // is in files; the command holds only the folder and the app's id.
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	isChordError,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { APP_ID } from "./app-file.ts";
 import { messages } from "./messages.ts";
 import type { AppSystem } from "./own.ts";
-import { refused, Unsure } from "./said-error.ts";
+import { refused, Unreachable, Unsure } from "./said-error.ts";
 
 /** The lowest macOS the Mac launcher runs on. */
 const MINIMUM_MACOS = 14;
@@ -36,8 +42,17 @@ export type SystemFound =
 
 /** What the computer behind `host` runs. */
 export async function findSystem(host: MachineHost, context: Context, deadlines = DEADLINES): Promise<SystemFound> {
+	// Asked something first: a connection made once stands as made after the computer is gone.
+	const missing = await silence(host, context, deadlines);
+	if (missing !== undefined) throw missing;
 	if (host.platform === "windows") return { kind: "windows" };
-	const { out } = await run(host.env, ["/bin/sh", "-c", "uname -s; sw_vers -productVersion"], deadlines.ask, context);
+	const asked = ["/bin/sh", "-c", "uname -s; sw_vers -productVersion"];
+	const { out, failure } = await tried(host.env, asked, deadlines.ask, context);
+	if (failure !== undefined) {
+		// It answers and has no such shell, as a phone: every Mac has.
+		if (NEVER_STARTED.has(failure.code ?? "") && !(await silence(host, context, deadlines))) return { kind: "none" };
+		throw await reasonOf(failure, host, context, deadlines);
+	}
 	const [system, version = ""] = out.trim().split("\n");
 	if (system !== "Darwin") return { kind: "none" };
 	return Number.parseInt(version, 10) >= MINIMUM_MACOS ? { kind: "macos" } : { kind: "old", version };
@@ -116,6 +131,8 @@ async function inFolder(
 			done(await within(deadlines.file, context, (ctx) => env.writeFile(path, bytes, ctx)));
 		}
 		await work(folder);
+	} catch (error) {
+		throw await reasonOf(error, host, context, deadlines);
 	} finally {
 		// Nobody hears of a failure here: the next install on this computer removes what is left.
 		await within(deadlines.tidy, BACKGROUND_CONTEXT, (ctx) =>
@@ -152,7 +169,7 @@ async function within<T>(ms: number, context: Context, work: (context: Context) 
 		return await awaitWithContext(work(limited), limited);
 	} catch (error) {
 		if (!signal.aborted || context.abortSignal?.aborted === true) throw error;
-		throw refused("the computer stopped answering", messages.message("noAnswer"));
+		throw new Unreachable("the computer stopped answering");
 	}
 }
 
@@ -167,13 +184,55 @@ async function launcher(
 	const { code, out, errors, failure } = await tried(env, command, deadlines.launcher, context);
 	const answer = answerOf(out);
 	if (answer?.ok === true) return;
-	// It started, and nobody knows how far it got.
-	if (answer === undefined && failure !== undefined && !NEVER_STARTED.has(failure.code ?? "")) {
+	if (answer === undefined && failure !== undefined) {
+		if (isNoConnection(failure)) throw new Unreachable(failure.message);
+		if (NEVER_STARTED.has(failure.code ?? "")) throw new Error(without(secret, failure.message));
+		// It started, and nobody knows how far it got.
 		throw new Unsure(without(secret, String(failure)));
 	}
 	const said = answer?.error ?? (failure === undefined ? `${out.trim()} ${errors.trim()}`.trim() : failure.message);
 	const why = without(secret, said === "" ? `exit code ${code}` : said).slice(-300);
 	throw refused(`the launcher failed: ${why}`, messages.message("launcherFailed", why));
+}
+
+/**
+ * How a connection that could not be made says so: Radius's relay by its message's key, SSH and pi-env in their own
+ * words. Nothing was asked of the computer then. What isn't listed is found by asking again (`reasonOf`).
+ */
+const NO_CONNECTION = [
+	/\bradius: (?:refused \()?(?:unreachable|machineOffline|connectFailed)\b/,
+	/\bradius: the server's relay\b/,
+	/\bssh: connect to host\b|\bNo route to host\b|\bNetwork is unreachable\b|\bCould not resolve hostname\b/,
+	/\bConnection (?:refused|timed out)\b|\bpi-env did not answer within\b/,
+];
+
+function isNoConnection({ message }: { readonly message: string }): boolean {
+	return NO_CONNECTION.some((words) => words.test(message));
+}
+
+/** The failures of a file operation that a computer answered with. */
+const ANSWERED: ReadonlySet<string> = new Set([
+	...["not_found", "permission_denied", "not_directory", "is_directory", "invalid", "not_supported"],
+]);
+
+/** Why the computer behind `host` says nothing to a small question; `undefined` when it answers. */
+async function silence(host: MachineHost, context: Context, deadlines: Deadlines): Promise<Unreachable | undefined> {
+	try {
+		const info = await within(deadlines.ask, context, (ctx) => host.env.fileInfo(host.home, ctx));
+		return info.ok || ANSWERED.has(info.error.code) ? undefined : new Unreachable(info.error.message);
+	} catch (error) {
+		if (context.abortSignal?.aborted === true) throw error;
+		return error instanceof Unreachable ? error : new Unreachable(String(error));
+	}
+}
+
+/** `error` of something done on `host`; `Unreachable` when that is why: no text of a connection tells a person that. */
+async function reasonOf(error: unknown, host: MachineHost, context: Context, deadlines: Deadlines): Promise<unknown> {
+	if (error instanceof Unreachable || error instanceof Unsure || isChordError(error)) return error;
+	const failure = error as { readonly message: string; readonly code?: string };
+	if (isNoConnection(failure)) return new Unreachable(failure.message);
+	if (ANSWERED.has(failure.code ?? "")) return error;
+	return (await silence(host, context, deadlines)) ?? (error instanceof Error ? error : new Error(failure.message));
 }
 
 /** The failures of a command that never ran. */

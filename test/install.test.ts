@@ -6,7 +6,12 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type MessageData,
+	type PiRoamPrincipal,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -223,6 +228,26 @@ describe("what a computer runs", () => {
 		assert.deepEqual(await look(mac.machine), { system: "macos", online: true });
 		assert.deepEqual(await look(box.machine), { system: "none", online: true });
 		await refusedWith(install(w.me, box.machine, "No"), "notASystem");
+	});
+
+	it("is unknown for a phone that is off, and none once it answered", async () => {
+		const { machine, folder } = await makeComputer(w, w.home, "A phone", "linux");
+		await writeFile(join(folder, "nosh"), "");
+		await writeFile(join(folder, "offline"), "");
+		assert.deepEqual(await look(machine), { system: null, online: false });
+		await rm(join(folder, "offline"));
+		assert.deepEqual(await look(machine), { system: "none", online: true });
+		await writeFile(join(folder, "gone"), "radius: refused (unreachable)");
+		assert.deepEqual(await look(machine), { system: "none", online: false }, "which leaves it out for good");
+	});
+
+	it("is known no longer to be on once it went away, though its connection was made", async () => {
+		const { machine, folder } = await makeComputer(w, w.home, "Leaving PC", "windows");
+		assert.deepEqual(await look(machine), { system: "windows", online: true });
+		await writeFile(join(folder, "gone"), "radius: refused (unreachable)");
+		assert.deepEqual(await look(machine), { system: "windows", online: false });
+		await rm(join(folder, "gone"));
+		assert.deepEqual(await look(machine), { system: "windows", online: true });
 	});
 
 	it("is unknown for one that was never on", async () => {
@@ -516,6 +541,43 @@ it("a person has 100 apps at most, on computers and downloads together", async (
 	const [{ app }] = (await listed(w, ann, (rows) => rows.length === 100)) as [AppRow];
 	await mine(w, ann, (apps, ctx) => apps.remove({ app }, ctx));
 	assert.equal((await download()).kind, "macos");
+});
+
+describe("a computer that went away after the list was read", () => {
+	const RADIUS = "radius: refused (unreachable)";
+	/** What the person reads of a refusal, in both languages: no word of the connection. */
+	const said = async (work: Promise<unknown>, name: string) => {
+		const error = await work.then(
+			() => assert.fail("it is refused"),
+			(error: { details: { message: MessageData } }) => error,
+		);
+		const { key, params } = error.details.message;
+		assert.deepEqual([key, params], ["unreachable", [name]]);
+	};
+
+	for (const [plays, name] of [
+		["windows", "Away PC"],
+		["macos-15", "Away Mac"],
+	] as const)
+		it(`is said to be away, before the install and in the middle of it, and leaves no app: ${plays}`, async () => {
+			const { machine, folder } = await makeComputer(w, w.home, name, plays);
+			await mine(w, w.me, (apps, ctx) => apps.computer({ workspace: w.home, machine }, ctx));
+			await writeFile(join(folder, "gone"), RADIUS);
+			await said(install(w.me, machine, "x"), name);
+			await rm(join(folder, "gone"));
+			await writeFile(join(folder, "leaves"), RADIUS);
+			await said(install(w.me, machine, "x"), name);
+			assert.ok(!(await listed(w, w.me)).some((row) => row.computer === name));
+		});
+
+	it("is said so for a new sign-in and for Remove, which signs the app out all the same", async () => {
+		const { machine, folder } = await makeComputer(w, w.home, "Later away", "windows");
+		const { app } = await install(w.me, machine, "x");
+		await writeFile(join(folder, "gone"), RADIUS);
+		await said(renew(app), "Later away");
+		const { icon, why } = await mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx));
+		assert.deepEqual([icon, why?.key, why?.params], ["there", "unreachable", ["Later away"]]);
+	});
 });
 
 describe("the Pi's own computer", () => {

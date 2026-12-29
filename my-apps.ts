@@ -51,7 +51,7 @@ import {
 	WINDOWS_PATH,
 } from "./own.ts";
 import { BadPicture, checkedIcon, type IconPictures } from "./png.ts";
-import { refused, Unsure, wordsOf } from "./said-error.ts";
+import { hasWords, refused, Unreachable, Unsure, unreachable, wordsOf } from "./said-error.ts";
 import { checkMakes, DESKTOP_APP, newLink } from "./sign-in.ts";
 import { APPS_MAX, AppsStore, type StoredApp } from "./store.ts";
 import { mayRead, targetOf } from "./targets.ts";
@@ -264,7 +264,10 @@ class MyApps {
 				return { icon: "gone" as const };
 			});
 		} catch (error) {
-			return { icon: "there", why: wordsOf(error) };
+			return {
+				icon: "there",
+				why: wordsOf(error instanceof Unreachable ? unreachable(row.computer, error) : error),
+			};
 		}
 	}
 
@@ -402,13 +405,17 @@ class MyApps {
 		const { name, kind } = await this.#mayUse(workspace, machine, context);
 		const limited = withAbortSignal(AbortSignal.timeout(ms), context);
 		const reaching = reachMachine(this.#things, this.#machines.value, workspace, machine, limited);
-		const host = await awaitWithContext(reaching, limited).catch(() => undefined);
-		if (host === undefined) throw refused(`${name} can't be reached`, messages.message("unreachable", name));
+		const host = await awaitWithContext(reaching, limited).catch((error: unknown) => {
+			throw hasWords(error) ? error : unreachable(name, error);
+		});
+		if (host === undefined) throw unreachable(name);
 		return { host, name, isOwn: kind === ThisDevice.name };
 	}
 
 	async #systemOf({ host, name }: Computer, ctx: Context): Promise<AppSystem> {
-		const found = await findSystem(host, ctx);
+		const found = await findSystem(host, ctx).catch((error: unknown) => {
+			throw saidOf(error, name);
+		});
 		if (found.kind === "none") throw refused(`${name} is no Mac or PC`, messages.message("notASystem", name));
 		if (found.kind === "old") {
 			throw refused(`${name} runs macOS ${found.version}`, messages.message("tooOld", name, found.version));
@@ -443,6 +450,7 @@ const noSuchApp = () => refused("no such app of this person", messages.message("
 
 /** Why an install failed, for its person: in a refusal's own words, else with the computer's name. */
 function saidOf(error: unknown, computer: string) {
+	if (error instanceof Unreachable) return unreachable(computer, error);
 	if (error instanceof Unsure) {
 		return refused(`the connection to ${computer} ended: ${error.message}`, messages.message("unsure", computer));
 	}

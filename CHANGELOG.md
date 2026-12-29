@@ -10,3 +10,5 @@
 - **Desktop apps** in your settings: your apps, a new sign-in for one that is signed out, and Remove.
 - Before an app goes to a computer others can use, it names them and asks: with the app's files they can be you.
 - An app removed on its computer goes from the list and is signed out.
+- A computer that went away says so in plain words, turns grey, and comes back by itself.
+- On a phone, what can become an app from a session is a list of its own.
