@@ -16,7 +16,10 @@ if arguments.count > 1, arguments[1] == "--check" {
 	}
 }
 
-let delegate = App()
-NSApplication.shared.delegate = delegate
-NSApplication.shared.setActivationPolicy(.regular)
-NSApplication.shared.run()
+MainActor.assumeIsolated {
+	let delegate = App()
+	NSApplication.shared.delegate = delegate
+	NSApplication.shared.setActivationPolicy(.regular)
+	// The application holds its delegate weakly.
+	withExtendedLifetime(delegate) { NSApplication.shared.run() }
+}

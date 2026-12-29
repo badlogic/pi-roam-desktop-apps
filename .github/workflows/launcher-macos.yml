@@ -35,23 +35,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sh build.sh
+      - id: build
+        run: sh build.sh
       - name: The rules
         run: node --test --test-reporter=spec test/rules.test.mjs
       - name: The scripts
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node --test --test-reporter=spec test/scripts.test.mjs
       - name: The app on the screen
-        if: success() || failure()
-        run: node --test --test-reporter=spec test/window.test.mjs
+        timeout-minutes: 18
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test --test-reporter=spec --test-timeout=150000 test/window.test.mjs
       - name: What Gatekeeper says
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p "$SHOTS"
           app=$(node -e 'import("./test/lib.mjs").then(async (l) => console.log((await l.install(l.folder({ name: "Gatekeeper" }))).json.app))')
           sh test/gatekeeper.sh "$app"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: launcher-${{ matrix.os }}
           path: |

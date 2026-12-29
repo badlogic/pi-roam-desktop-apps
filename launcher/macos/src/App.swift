@@ -27,16 +27,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	private func open(_ app: AppFile) throws {
 		let data = AppData(id: app.id)
-		let show = Notification.Name(app.bundleID + ".show")
+		let another = Notification.Name(app.bundleID + ".show")
 		guard data.lock() else {
 			// `open` brings the running app forward by itself; this is for a second process started past it.
 			let others = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
 			others.filter { $0 != .current }.forEach { NSApp.yieldActivation(to: $0) }
-			DistributedNotificationCenter.default().postNotificationName(show, object: nil, deliverImmediately: true)
+			DistributedNotificationCenter.default().postNotificationName(another, object: nil, deliverImmediately: true)
 			exit(0)
 		}
 		let start = try data.start(of: app)
-		DistributedNotificationCenter.default().addObserver(forName: show, object: nil, queue: .main) { [weak self] _ in
+		DistributedNotificationCenter.default().addObserver(forName: another, object: nil, queue: .main) { [weak self] _ in
 			MainActor.assumeIsolated { self?.show() }
 		}
 		// install.sh and uninstall.sh end the app with a signal: it goes the way Quit goes, without asking.
