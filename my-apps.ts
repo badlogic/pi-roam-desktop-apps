@@ -78,7 +78,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 				computer: (args, ctx) => mine.computer(args, ctx),
 				reach: async (_args, ctx) => ({ others: mine.reachable(ctx) }),
 				install: ({ machine, ...app }, ctx) => mine.install(app, machine, ctx),
-				download: ({ system, instead, ...app }, ctx) => mine.download(app, system, instead, ctx),
+				download: ({ system, ...app }, ctx) => mine.download(app, system, ctx),
 				renew: ({ app }, ctx) => mine.renew(app, ctx),
 				remove: ({ app }, ctx) => mine.remove(app, ctx),
 			};
@@ -173,18 +173,11 @@ class MyApps {
 		});
 	}
 
-	async download(asked: NewApp, system: AppSystem, instead: AppId | undefined, ctx: Ctx): Promise<Handed> {
+	async download(asked: NewApp, system: AppSystem, ctx: Ctx): Promise<Handed> {
 		const { target, name, pictures } = await this.#checked(asked, ctx);
-		const origin = this.#originFor(undefined, ctx);
-		const before = instead === undefined ? null : await this.#store.one({ app: instead }, ctx);
-		const isUnused =
-			before?.person === this.#person && before.state === "download" && !before.fetched && !before.gone;
-		const app = isUnused ? before.app : newAppId();
-		return this.#alone(app, async () => {
-			const row = this.#row(app, target, name, system, origin);
-			await this.#store.put({ row, icon: iconOf(pictures) }, ctx);
-			return this.#handedOut(row, ctx);
-		});
+		const row = this.#row(newAppId(), target, name, system, this.#originFor(undefined, ctx));
+		await this.#store.put({ row, icon: iconOf(pictures) }, ctx);
+		return this.#handedOut(row, ctx);
 	}
 
 	renew(app: AppId, ctx: Ctx): Promise<Handed> {

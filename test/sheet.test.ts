@@ -1,0 +1,337 @@
+// The Install as app sheet and the list of a person's apps, in a browser on a Pi with computers that are folders: opened
+// from the title bar, a rail row's menu and the command menu, on a desktop and a phone, light and dark, in English and
+// German. Full pages: the bar, the rail and the settings around it are what it is opened from.
+
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, afterEach, before, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
+import { BY, listed, makeComputer, makeDocument, pluginCopy } from "./world.ts";
+
+let w: PageWorld;
+let plugin: string;
+
+before(async () => {
+	plugin = await pluginCopy();
+});
+afterEach(async () => {
+	const { errors } = w.page.browser;
+	await w.close();
+	assert.deepEqual(errors, []);
+});
+after(() => rm(plugin, { recursive: true, force: true }));
+
+async function opened(viewport: Viewport, options?: Parameters<typeof pageWorld>[2]) {
+	w = await pageWorld(plugin, viewport, options);
+	return w.page.browser;
+}
+
+const READY = shown('[data-desktop-apps-computers="ready"]');
+
+/** Opens the sheet from the title bar of `path`. */
+async function openSheet(b: Browser, path: string): Promise<void> {
+	await w.page.open(path);
+	await b.wait('location.pathname.startsWith("/w/")');
+	await b.wait(shown("[data-desktop-apps-install]"));
+	await b.settled("[data-desktop-apps-install]");
+	await b.click("[data-desktop-apps-install]");
+	await b.wait(READY);
+	await b.settled("[data-desktop-apps-sheet]");
+}
+
+const installedIn = async (folder: string) => {
+	const root = join(folder, "Pi Apps/apps");
+	const [app] = existsSync(root) ? await readdir(root) : [];
+	return app === undefined ? undefined : JSON.parse(await readFile(join(root, app, "app.json"), "utf8"));
+};
+const nameOf = (b: Browser) => b.evaluate<string>('document.querySelector("[data-desktop-apps-name]").value');
+/** The colour of the preview at its middle left, inside its corner. */
+const COLOUR = `(() => {
+	const canvas = document.querySelector("[data-desktop-apps-sheet] canvas");
+	return [...canvas.getContext("2d").getImageData(12, 96, 1, 1).data].join();
+})()`;
+
+/** Has the browser save what it downloads in `folder`. */
+async function saveTo(b: Browser, folder: string): Promise<void> {
+	const { targetInfos } = (await b.callBrowser("Target.getTargets")) as {
+		readonly targetInfos: readonly { readonly url: string; readonly browserContextId: string }[];
+	};
+	const { browserContextId } = targetInfos.find(({ url }) => url.startsWith(w.page.origin))!;
+	await b.callBrowser("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: folder, browserContextId });
+}
+
+describe("the sheet", () => {
+	it("installs on a connected computer: name, colour and letter chosen; then the app is in the list, and removed", async () => {
+		const b = await opened(DESKTOP);
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		await makeComputer(w, w.home, "Mac mini", "macos-15");
+		await makeComputer(w, w.home, "Linux box", "linux");
+		const off = await makeComputer(w, w.home, "Old laptop", "windows");
+		await writeFile(join(off.folder, "offline"), "");
+		const thing = await makeDocument(w, w.home, "Budget");
+		await openSheet(b, `/at/w/${w.home}/t/${thing}`);
+		await shot(w, "sheet-desktop-light");
+		assert.equal(await nameOf(b), "Budget");
+		const rows = await b.evaluate<string[]>(
+			'[...document.querySelectorAll("[data-desktop-apps-computer]")].map((row) => row.innerText.replaceAll("\\n", " "))',
+		);
+		assert.deepEqual(
+			rows,
+			["Desk PC Windows", "Mac mini macOS", "Old laptop Offline"],
+			"no Linux; what is off is there, greyed",
+		);
+		assert.equal(
+			await b.evaluate(
+				`document.querySelector('[data-desktop-apps-computer="${off.machine}"]').matches(":disabled, [aria-disabled=true], :has(:disabled)")`,
+			),
+			true,
+		);
+		const before = await b.evaluate(COLOUR);
+		await b.click('[data-desktop-apps-icon="letter"]');
+		await b.evaluate('document.querySelectorAll("[name=desktop-apps-colour]")[3].click()');
+		await b.wait(`${COLOUR} !== ${JSON.stringify(before)}`);
+		await b.evaluate('document.querySelector("[data-desktop-apps-name]").select()');
+		await b.type("[data-desktop-apps-name]", " 家計 🦊");
+		await shot(w, "sheet-letter");
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		await b.wait(says("Installed on Desk PC"));
+		await shot(w, "installed-desktop-light");
+		const app = await installedIn(pc.folder);
+		assert.match(app.name, /家計 🦊$/);
+		const ico = await readFile(join(pc.folder, "Pi Apps/apps", app.id, "icon.ico"));
+		assert.equal(ico.readUInt16LE(4), 5);
+
+		await b.click("[data-desktop-apps-mine]");
+		await b.wait(shown(`[data-desktop-apps-app="${app.id}"]`));
+		await b.settled(`[data-desktop-apps-app="${app.id}"]`);
+		assert.match(await b.evaluate("location.search"), /modal=pi\.chrome\.me\/desktop-apps/);
+		await b.wait(says("not opened yet"));
+		await shot(w, "apps-desktop-light");
+		await b.click(`[data-desktop-apps-remove="${app.id}"]`);
+		await b.wait(shown("[data-things-confirm-go]"));
+		await b.settled("[data-things-confirm-go]");
+		await b.click("[data-things-confirm-go]");
+		await b.wait(`document.querySelector('[data-desktop-apps-app]') === null`);
+		await b.wait(says("is removed."));
+		assert.equal(await installedIn(pc.folder), undefined);
+	});
+
+	it("hands out a Windows file, the same app when it is downloaded again, and a Mac command with Copy", async () => {
+		const b = await opened(DESKTOP, { colorScheme: "dark" });
+		const thing = await makeDocument(w, w.home, "Budget");
+		await openSheet(b, `/at/w/${w.home}/t/${thing}`);
+		await shot(w, "sheet-desktop-dark");
+		await saveTo(b, w.server.home);
+		/** The start address in the file saved last, once it is another than `before`. */
+		const saved = async (before?: string): Promise<string> => {
+			for (;;) {
+				const bytes = await readFile(join(w.server.home, "Budget.exe")).catch(() => Buffer.alloc(0));
+				const start = /"start":"([^"]+)"/.exec(bytes.toString("latin1"))?.[1];
+				if (bytes.toString("latin1", bytes.length - 8) === "PIAPP001" && start !== before) return start!;
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+		};
+		await b.click('[data-desktop-apps-download="windows"]');
+		await b.wait(shown('[data-desktop-apps-handed="windows"]'));
+		const first = await saved();
+		await b.settled("[data-desktop-apps-handed]");
+		await shot(w, "download-desktop-dark");
+		await b.click("[data-desktop-apps-again]");
+		const second = await saved(first);
+		assert.equal(second.split(".").at(-2), first.split(".").at(-2), "the same app");
+		assert.equal((await listed(w, w.me)).length, 1);
+		await b.click("[data-desktop-apps-another]");
+		await b.wait(READY);
+		await b.settled("[data-desktop-apps-sheet]");
+		await b.click('[data-desktop-apps-download="macos"]');
+		await b.wait(shown('[data-desktop-apps-handed="macos"]'));
+		await b.settled("[data-desktop-apps-handed]");
+		await shot(w, "command-desktop-dark");
+		const command = await b.evaluate<string>('document.querySelector("[data-desktop-apps-command]").textContent');
+		assert.match(
+			command,
+			/^curl -fsSL 'https:\/\/pi\.example\.test\/x\/badlogic\.desktop-apps\/mac\/[a-z0-9]+\.[\w-]+' \| sh$/,
+		);
+		assert.ok(await b.evaluate(shown("[data-desktop-apps-copy]")));
+	});
+
+	it("says why when it fails, the form as it was", async () => {
+		const b = await opened(DESKTOP);
+		const { machine, folder } = await makeComputer(w, w.home, "Full PC", "windows");
+		await writeFile(join(folder, "behaves"), "refuses");
+		await openSheet(b, `/at/w/${w.home}`);
+		await b.click(`[data-desktop-apps-computer="${machine}"]`);
+		await b.wait(says("The disk is full (C:)."));
+		await b.settled("[data-desktop-apps-sheet]");
+		await shot(w, "failed-desktop-light");
+		assert.equal(await nameOf(b), "Home");
+		assert.deepEqual(await listed(w, w.me), []);
+		await b.evaluate(
+			'(() => { const field = document.querySelector("[data-desktop-apps-name]"); field.focus(); field.select(); document.execCommand("delete"); })()',
+		);
+		await b.wait(says("Give the app a name."));
+		assert.equal(
+			await b.evaluate(
+				`document.querySelector('[data-desktop-apps-computer="${machine}"]').matches(":disabled, [aria-disabled=true], :has(:disabled)")`,
+			),
+			true,
+		);
+	});
+
+	it("says why no other computer can have it on a Pi without an address of its own", async () => {
+		const b = await opened(DESKTOP, { hosts: [] });
+		await openSheet(b, `/at/w/${w.home}`);
+		await b.wait(says("no address of its own"));
+		await b.wait(says("No Windows PC or Mac of yours is connected here."));
+		await b.settled("[data-desktop-apps-sheet]");
+		await shot(w, "no-address-desktop-light");
+		assert.equal(
+			await b.evaluate(
+				`document.querySelector('[data-desktop-apps-download="macos"]').matches(":disabled, [aria-disabled=true], :has(:disabled)")`,
+			),
+			true,
+		);
+	});
+
+	it("takes an emoji and an uploaded picture, and refuses a file that is none", async () => {
+		const b = await opened(DESKTOP);
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		await openSheet(b, `/at/w/${w.home}`);
+		await b.click('[data-desktop-apps-icon="emoji"]');
+		await b.type("[data-desktop-apps-emoji] input, input[data-desktop-apps-emoji]", "👨‍👩‍👧");
+		await b.wait(
+			'document.querySelector("[data-desktop-apps-emoji] input, input[data-desktop-apps-emoji]").value === "👨‍👩‍👧"',
+		);
+		await shot(w, "sheet-emoji");
+		await b.click('[data-desktop-apps-icon="picture"]');
+		const upload = (make: string) =>
+			b.evaluate(`(async () => {
+				const input = document.querySelector("[data-desktop-apps-picture]");
+				const files = new DataTransfer();
+				files.items.add(await (${make})());
+				input.files = files.files;
+				input.dispatchEvent(new Event("change", { bubbles: true }));
+			})()`);
+		await upload('async () => new File(["MZ"], "x.png", { type: "image/png" })');
+		await b.wait(says("no picture this browser can read"));
+		// A photograph as hard to compress as can be: noise.
+		await upload(`async () => {
+			const canvas = new OffscreenCanvas(1200, 800);
+			const pen = canvas.getContext("2d");
+			const pixels = pen.createImageData(1200, 800);
+			for (let at = 0; at < pixels.data.length; at += 65536) crypto.getRandomValues(pixels.data.subarray(at, at + 65536));
+			for (let at = 3; at < pixels.data.length; at += 4) pixels.data[at] = 255;
+			pen.putImageData(pixels, 0, 0);
+			return new File([await canvas.convertToBlob()], "photo.png", { type: "image/png" });
+		}`);
+		await b.wait('!document.body.innerText.includes("no picture this browser can read")');
+		await shot(w, "sheet-picture");
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+	});
+});
+
+describe("on a phone", () => {
+	for (const colorScheme of ["light", "dark"] as const) {
+		it(`fits, ${colorScheme}; Back closes it`, async () => {
+			const b = await opened(PHONE, { colorScheme });
+			await makeComputer(w, w.home, "Desk PC", "windows");
+			const thing = await makeDocument(w, w.home, "A budget for the kitchen and the garden, with a long name");
+			await openSheet(b, `/at/w/${w.home}/t/${thing}`);
+			await shot(w, `sheet-phone-${colorScheme}`);
+			assert.equal(await b.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+			await b.evaluate('document.querySelector("[data-desktop-apps-download=windows]").scrollIntoView()');
+			await b.click('[data-desktop-apps-download="macos"]');
+			await b.wait(shown('[data-desktop-apps-handed="macos"]'));
+			await b.settled("[data-desktop-apps-handed]");
+			await shot(w, `command-phone-${colorScheme}`);
+			await b.back();
+			await b.wait('document.querySelector("[data-desktop-apps-sheet]") === null');
+			await b.wait(shown("[data-desktop-apps-install]"));
+		});
+	}
+
+	it("opens from a row's menu in the rail, for the row it is on", async () => {
+		const b = await opened(PHONE);
+		const session = await w.server.host.root(async (ctx) => {
+			const args = { workspace: w.home, name: "Errands", input: {}, by: BY };
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+		}, context);
+		await w.page.open(`/at/w/${w.home}`);
+		await b.wait(shown("[data-title-bar] button"));
+		await b.settled("[data-title-bar] button");
+		await b.click("[data-title-bar] button");
+		const row = `[data-coding-row="${session}"]`;
+		await b.wait(shown(row));
+		await b.settled(row);
+		await b.evaluate(`document.querySelector('${row}').parentElement.querySelector("[data-coding-more]").click()`);
+		const item = '[data-coding-action="badlogic.desktop-apps.install"]';
+		await b.wait(shown(item));
+		await b.settled(item);
+		await shot(w, "rail-menu-phone-light");
+		await b.click(`${item} button, button${item}`);
+		await b.wait(READY);
+		assert.equal(await nameOf(b), "Errands");
+		await b.back();
+		await b.wait('document.querySelector("[data-desktop-apps-sheet]") === null');
+	});
+});
+
+describe("inside a session", () => {
+	it("offers the session and what is in it, the one in view first", async () => {
+		const b = await opened(DESKTOP);
+		const session = await w.server.host.root(async (ctx) => {
+			const args = { workspace: w.home, name: "Errands", input: {}, by: BY };
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+		}, context);
+		const list = await makeDocument(w, session, "Shopping list");
+		await makeDocument(w, session, "Another");
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		await openSheet(b, `/at/w/${session}/-/~thing/${list}?app=pi.coding.app`);
+		assert.equal(await nameOf(b), "Shopping list");
+		await shot(w, "sheet-session-desktop-light");
+		await b.click("[data-desktop-apps-what] button");
+		await b.wait(says("Errands, all of it"));
+		await b.evaluate(
+			`[...document.querySelectorAll("[role=option], [role=menuitemradio], [role=menuitem], [role=radio]")].find((each) => each.textContent.includes("all of it")).click()`,
+		);
+		await b.wait('document.querySelector("[data-desktop-apps-name]")?.value === "Errands"');
+		await b.wait(READY);
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		assert.match((await installedIn(pc.folder)).url, new RegExp(`/at/w/${session}\\?app=`));
+	});
+});
+
+describe("the list", () => {
+	it("is on a phone too, and gives a signed-out app a new sign-in", async () => {
+		const b = await opened(PHONE, { colorScheme: "dark" });
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		await openSheet(b, `/at/w/${w.home}`);
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		const { id } = await installedIn(pc.folder);
+		const { AppsStore } = await import("../store.ts");
+		await w.server.host.root(
+			async (ctx) =>
+				(await ctx.get(AppsStore, {})).link({ app: id, link: { hash: "0".repeat(64), until: 1 as never } }, ctx),
+			context,
+		);
+		await b.click("[data-desktop-apps-mine]");
+		await b.wait(shown(`[data-desktop-apps-state="stateOut"]`));
+		await b.settled(`[data-desktop-apps-app="${id}"]`);
+		await shot(w, "apps-phone-dark");
+		await b.click(`[data-desktop-apps-renew="${id}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		await b.wait(shown(`[data-desktop-apps-state="stateWaiting"]`));
+		await b.settled("[data-desktop-apps-handed]");
+		await shot(w, "apps-renewed-phone-dark");
+	});
+});

@@ -83,8 +83,8 @@ export type Handed = Static<typeof Handed>;
  * - `computer` answers what a connected computer runs, for one the caller may use there: looked at now, else as it was
  *   the last time (`online: false`); `null` where nobody knows.
  * - `reach` says whether an app on a computer that is not the Pi's own can open this Pi, from the page's address.
- * - `install` puts an app on a connected computer, `download` hands one out for any other (in place of `instead`, one
- *   handed out before that nobody fetched), `renew` gives one that is signed out a new sign-in the way it came.
+ * - `install` puts an app on a connected computer, `download` hands one out for any other, `renew` gives an app a new
+ *   first start the way it came: the same app, in its own place.
  * - `remove` ends an app's sign-in and takes it off its computer: `icon` says whether it may still be there, `why` not
  *   gone.
  */
@@ -101,7 +101,7 @@ export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
 		),
 		reach: method(obj({}), obj({ others: bool() })),
 		install: method(obj({ ...NEW_APP, machine: MachineId }), Handed),
-		download: method(obj({ ...NEW_APP, system: AppSystem, instead: opt(AskedApp) }), Handed),
+		download: method(obj({ ...NEW_APP, system: AppSystem }), Handed),
 		renew: method(obj({ app: AskedApp }), Handed),
 		remove: method(obj({ app: AskedApp }), obj({ icon: oneOf("gone", "there"), why: opt(MessageSchema) })),
 	},

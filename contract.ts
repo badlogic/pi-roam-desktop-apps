@@ -11,8 +11,12 @@ export const WindowApp = desktopAppsPlugin.app("window");
 /** What an app shows: a place, or a thing as seen from one. */
 export type AppTarget = { readonly workspace: WorkspaceId; readonly thing?: ThingId | undefined };
 
-/** The window page's address of `target`: its ids alone, so it stays right when the target moves. */
-export function windowPath({ workspace, thing }: AppTarget): string {
+/** The window page's address of `target`, or of its Settings: its ids alone, whatever is above it. */
+export function windowPath({ workspace, thing }: AppTarget, shows: "view" | "settings" = "view"): string {
 	const of = thing === undefined ? "" : `/t/${encodeURIComponent(thing)}`;
-	return `/at/w/${encodeURIComponent(workspace)}${of}?app=${WindowApp}`;
+	const piece = shows === "settings" ? `/-/${SETTINGS_PIECE}` : "";
+	return `/at/w/${encodeURIComponent(workspace)}${of}${piece}?app=${WindowApp}`;
 }
+
+/** The window's own segment of the address for its target's Settings. */
+export const SETTINGS_PIECE = "~settings";

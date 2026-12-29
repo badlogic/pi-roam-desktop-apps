@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
-import { ICON_SIZES } from "../png.ts";
+import { ICON_SIZES } from "../icon-sizes.ts";
 import { chunk, png } from "./world.ts";
 
 /** The icon, opaque as a photograph is. */

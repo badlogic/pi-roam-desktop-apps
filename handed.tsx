@@ -1,0 +1,88 @@
+// What became of an install or a new sign-in, in words: on a computer already, a file that downloads, or a command to
+// type; what the system will warn of, and that a file or a command signs in as its person.
+
+import { Button, CodeSnippet, CopyButton, Heading } from "@earendil-works/elanor-react";
+import { DownloadIcon, RowNote, TaskAltIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useRef } from "react";
+import styles from "./install.module.css";
+import { messages } from "./messages.ts";
+import type { AppSystem, Handed } from "./own.ts";
+
+/** What was handed over (see the file's head); `again` asks for a download once more. */
+export function HandedOver({
+	handed,
+	system,
+	again,
+	pending,
+}: {
+	readonly handed: Handed;
+	readonly system: AppSystem;
+	readonly again: () => void;
+	readonly pending: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const heading = useRef<HTMLHeadingElement>(null);
+	useEffect(() => heading.current?.focus(), []);
+	const url = handed.kind === "windows" ? handed.url : undefined;
+	useEffect(() => {
+		if (url !== undefined) save(url);
+	}, [url]);
+	const title = {
+		installed: () => t("installedOn", handed.kind === "installed" ? handed.computer : ""),
+		windows: () => t("downloaded"),
+		macos: () => t("macCommand"),
+	}[handed.kind]();
+	return (
+		<section className={styles.handed} data-desktop-apps-handed={handed.kind}>
+			<Heading className={styles.handedTitle} level={3} ref={heading} size={6} tabIndex={-1}>
+				{handed.kind === "installed" ? <TaskAltIcon /> : null}
+				{title}
+			</Heading>
+			{handed.kind === "installed" ? (
+				<RowNote>{t(system === "windows" ? "installedWindows" : "installedMac")}</RowNote>
+			) : null}
+			{handed.kind === "windows" ? (
+				<>
+					<RowNote>{t("downloadedLine")}</RowNote>
+					<RowNote>{t("downloadedWarning")}</RowNote>
+					<RowNote>{t("notPassedOn")}</RowNote>
+					<Button
+						className={styles.again}
+						data-desktop-apps-again=""
+						iconStart={<DownloadIcon />}
+						onClick={again}
+						pending={pending}
+					>
+						{t("downloadAgain")}
+					</Button>
+				</>
+			) : null}
+			{handed.kind === "macos" ? (
+				<>
+					<CodeSnippet data-desktop-apps-command="" variant="line">
+						{handed.command}
+					</CodeSnippet>
+					<CopyButton
+						className={styles.again}
+						copiedLabel={t("copied")}
+						data-desktop-apps-copy=""
+						hierarchy="secondary"
+						value={handed.command}
+					>
+						{t("copy")}
+					</CopyButton>
+					<RowNote>{t("macCommandLine")}</RowNote>
+					<RowNote>{t("macNotPassedOn")}</RowNote>
+				</>
+			) : null}
+		</section>
+	);
+}
+
+/** Saves the file at `url`: the page stays. */
+function save(url: string): void {
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = "";
+	link.click();
+}

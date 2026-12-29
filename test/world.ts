@@ -26,8 +26,8 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, type PagePerson, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { ICON_SIZES } from "../icon-sizes.ts";
 import { type AppId, type AppRow, MyDesktopApps } from "../own.ts";
-import { ICON_SIZES } from "../png.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 

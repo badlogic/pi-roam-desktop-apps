@@ -10,8 +10,9 @@ import { APP_ID, type AppId, appJson, newAppId, windowsDownload } from "../app-f
 import { cleanName, exeName } from "../app-name.ts";
 import { answerOf } from "../computers.ts";
 import { icnsFile, icoFile } from "../icon-files.ts";
+import { ICON_SIZES } from "../icon-sizes.ts";
 import { downloadScript, infoPlist } from "../mac-files.ts";
-import { checkedIcon, checkedPng, ICON_SIZES } from "../png.ts";
+import { checkedIcon, checkedPng } from "../png.ts";
 import { appKey } from "../sign-in.ts";
 import { chunk, ICON, png } from "./world.ts";
 

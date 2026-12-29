@@ -3,3 +3,4 @@ node_modules/
 launcher/windows/sdk/
 launcher/windows/obj/
 launcher/macos/build/
+.shots/

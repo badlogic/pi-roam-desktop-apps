@@ -1,0 +1,80 @@
+/* The page an installed app opens (window-view.tsx, window-guard.tsx): the target fills the window. What keeps its own
+ * room (a widget's frame, a conversation: `data-main-foot`) reaches the edges, everything else is inset as in Pi's main
+ * area. Elanor's tokens only. */
+
+.window {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow: auto;
+	box-sizing: border-box;
+	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+@media (width < 48rem) {
+	.view {
+		padding: var(--semantic-dimension-space-padding-medium);
+	}
+}
+
+/* Pi Roam 1.12's widget says nothing of its room. */
+.view:has([data-main-foot], [data-html-widgets-view]) {
+	padding: 0;
+}
+
+.back {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.back > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.back > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.back:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.back:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+/* Over whatever Pi draws around a page it can't show. */
+.cover {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: grid;
+	place-items: center;
+	padding: var(--semantic-dimension-space-padding-x-large);
+	overflow: auto;
+	background: var(--semantic-color-background-canvas);
+}

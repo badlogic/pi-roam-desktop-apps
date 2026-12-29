@@ -1,0 +1,163 @@
+// Desktop apps in a person's own settings: every app they installed, where it is and how it stands, a new sign-in for one
+// that is signed out, and Remove, which asks first.
+
+import { announce, Button, IconButton } from "@earendil-works/elanor-react";
+import {
+	ConfirmPopover,
+	DeleteIcon,
+	ErrorLine,
+	type Hold,
+	NotAvailable,
+	RowList,
+	RowNote,
+	useAction,
+	useHeld,
+	useMessages,
+	useMessageText,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
+import { useRef, useState } from "react";
+import { HandedOver } from "./handed.tsx";
+import styles from "./install.module.css";
+import { messages } from "./messages.ts";
+import { type AppRow, type Handed, MyDesktopApps } from "./own.ts";
+import type { HeldApps } from "./use-computers.ts";
+
+/** The section's name: its segment in the address. */
+export const APPS_SECTION = "desktop-apps";
+
+const APPS = ["apps"] as const;
+
+/** The section (see the file's head). */
+export function AppsSection() {
+	const hold: Hold<typeof MyDesktopApps, typeof APPS> = useHeld(MyDesktopApps, {}, APPS);
+	switch (hold.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <NotAvailable />;
+		case "failed":
+			return <ErrorLine text={hold.error} />;
+		case "ready":
+			return <Apps apps={hold.held} />;
+	}
+}
+
+function Apps({ apps }: { readonly apps: HeldApps }) {
+	const { t } = useMessages(messages);
+	const [said, setSaid] = useState<string>();
+	const note = useRef<HTMLDivElement>(null);
+	const { rows } = apps.data.apps;
+	const say = (text: string) => {
+		setSaid(text);
+		// The row and its button are gone: the focus goes to what is said of it.
+		note.current?.focus();
+		if (note.current !== null) announce(text, note.current);
+	};
+	return (
+		<div className={styles.apps} data-desktop-apps-list="">
+			<RowNote>{t(rows.length === 0 ? "noApps" : "appsHint")}</RowNote>
+			<div className={styles.said} data-desktop-apps-said="" ref={note} tabIndex={-1}>
+				{said === undefined ? null : <RowNote>{said}</RowNote>}
+			</div>
+			<RowList>
+				{rows.toReversed().map((row) => (
+					<App apps={apps} key={row.app} row={row} say={say} />
+				))}
+			</RowList>
+		</div>
+	);
+}
+
+/** How an app stands, and whether a new sign-in helps it. */
+function standOf(row: AppRow, now: number) {
+	if (row.gone) return { state: "stateGone", isOut: false } as const;
+	if (row.state === "installing") return { state: "stateInstalling", isOut: false } as const;
+	if (row.state === "unsure") return { state: "stateUnsure", isOut: true } as const;
+	if (row.lastUsedAt !== null) return { state: "stateIn", isOut: false } as const;
+	if (row.state === "download" && !row.fetched) return { state: "stateFetch", isOut: true } as const;
+	if (row.opensUntil > now) return { state: "stateWaiting", isOut: false } as const;
+	return { state: "stateOut", isOut: true } as const;
+}
+
+function App({
+	apps,
+	row,
+	say,
+}: {
+	readonly apps: HeldApps;
+	readonly row: AppRow;
+	readonly say: (text: string) => void;
+}) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const action = useAction(apps);
+	const [now] = useState(() => Date.now());
+	const [handed, setHanded] = useState<Handed>();
+	const { app, name, computer } = row;
+	const { state, isOut } = standOf(row, now);
+	const stands = state === "stateIn" ? t(state, row.lastUsedAt ?? 0) : t(state);
+	const where =
+		computer === null
+			? `${t("download")}, ${row.system === "windows" ? "Windows" : "macOS"}`
+			: t("onComputer", computer);
+	const renew = async () => {
+		const result = await action.run((ctx) => apps.plain.renew({ app }, ctx));
+		if (result.kind === "done") setHanded(result.value);
+	};
+	const remove = async (ctx: Parameters<HeldApps["plain"]["remove"]>[1]) => {
+		const { icon, why } = await apps.plain.remove({ app }, ctx);
+		if (icon === "gone") say(t("removed", name));
+		else say(why === undefined ? t("removedIcon", name) : t("removedWhy", name, text(why)));
+	};
+	return (
+		<>
+			<ValueRow
+				control={
+					<span className={styles.acts}>
+						{isOut ? (
+							<Button
+								aria-label={t("newSignInOf", name)}
+								data-desktop-apps-renew={app}
+								density="compact"
+								onClick={() => void renew()}
+								pending={action.pending}
+							>
+								{t("newSignIn")}
+							</Button>
+						) : null}
+						<ConfirmPopover
+							act={t("remove")}
+							data={{ "data-desktop-apps-ask": app }}
+							onConfirm={remove}
+							text={computer === null ? t("removeDownload") : t("removeOn", computer)}
+							title={t("removeAsk", name)}
+							trigger={
+								<IconButton aria-label={t("removeOf", name)} data-desktop-apps-remove={app}>
+									<DeleteIcon />
+								</IconButton>
+							}
+						/>
+					</span>
+				}
+				data={{ "data-desktop-apps-app": app, "data-desktop-apps-state": state }}
+				description={`${where} · ${stands}`}
+				label={name}
+			/>
+			{action.error === undefined && handed === undefined ? null : (
+				<li className={styles.below}>
+					<ErrorLine text={action.error} />
+					{handed === undefined ? null : (
+						<HandedOver
+							again={() => void renew()}
+							handed={handed}
+							key={handed.kind === "windows" ? handed.url : handed.app}
+							pending={action.pending}
+							system={row.system}
+						/>
+					)}
+				</li>
+			)}
+		</>
+	);
+}

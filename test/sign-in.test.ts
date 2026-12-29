@@ -19,7 +19,7 @@ import {
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
-import type { AppId, Handed } from "../own.ts";
+import type { Handed } from "../own.ts";
 import { DESKTOP_APP } from "../sign-in.ts";
 import {
 	as,
@@ -56,17 +56,11 @@ after(async () => {
 
 const DAY = 24 * 60 * 60_000;
 
-function download(
-	who: PiRoamPrincipal,
-	system: "windows" | "macos",
-	name: string,
-	thing?: string,
-	instead?: AppId,
-): Promise<Handed> {
+function download(who: PiRoamPrincipal, system: "windows" | "macos", name: string, thing?: string): Promise<Handed> {
 	const args = { workspace: w.home, name, icon: ICON, system };
 	const isSignedIn = who.kind === "person" && who.signIn !== undefined;
 	return (isSignedIn ? mineSignedIn : mine)(w, who, (apps, ctx) =>
-		apps.download({ ...args, ...(thing && { thing: thing as never }), ...(instead && { instead }) }, ctx),
+		apps.download({ ...args, ...(thing && { thing: thing as never }) }, ctx),
 	);
 }
 
@@ -323,22 +317,20 @@ describe("the Windows download", () => {
 		assert.equal((await redeem(w, second)).status, 200);
 	});
 
-	it("takes the place of one handed out before while nobody fetched that, never of another person's", async () => {
+	it("is one more app each time it is asked for, and the same one when it is renewed", async () => {
 		const ann = await signedIn(w, await newPerson("Ann"));
-		const bob = await signedIn(w, await newPerson("Bob"));
-		const first = await download(ann, "windows", "Press");
-		const second = await download(ann, "windows", "Press again", undefined, first.app);
-		assert.equal(second.app, first.app);
-		assert.notEqual((await download(bob, "windows", "Bob's", undefined, first.app)).app, first.app);
-		await file((second as Extract<Handed, { kind: "windows" }>).url);
-		const third = await download(ann, "windows", "For the other PC", undefined, first.app);
-		assert.notEqual(third.app, first.app, "fetched: it is on a computer by now");
+		const first = await download(ann, "windows", "One PC");
+		const second = await download(ann, "windows", "Another PC");
+		assert.notEqual(second.app, first.app);
+		const again = await mineSignedIn(w, ann, (apps, ctx) => apps.renew({ app: first.app }, ctx));
+		assert.deepEqual([again.kind, again.app], ["windows", first.app]);
+		assert.equal((await file((again as Extract<Handed, { kind: "windows" }>).url)).status, 200);
 		const rows = await listed(w, ann, (rows) => rows.length === 2);
 		assert.deepEqual(
 			rows.map(({ name, fetched }) => [name, fetched]),
 			[
-				["Press again", true],
-				["For the other PC", false],
+				["One PC", true],
+				["Another PC", false],
 			],
 		);
 	});

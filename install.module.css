@@ -1,0 +1,149 @@
+/* The Install as app sheet and the list of a person's apps (install-sheet.tsx, apps-section.tsx). Elanor's tokens only;
+ * the icon's own colours are the brand's. */
+
+.sheet,
+.apps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* A heading of the kit's keeps its own room above it. */
+.places {
+	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-medium));
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.preview {
+	flex: none;
+	inline-size: 4rem;
+	block-size: 4rem;
+}
+
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	visibility: hidden;
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.controls {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.controls > ul {
+	align-self: stretch;
+}
+
+.colours {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.colour {
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--colour);
+	background-clip: content-box;
+	padding: var(--semantic-dimension-border-width-medium);
+	border: var(--semantic-dimension-border-width-medium) solid transparent;
+	box-sizing: border-box;
+	cursor: pointer;
+}
+
+.colour > input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.colour:has(:checked) {
+	border-color: var(--semantic-color-border-information);
+}
+
+.colour:has(:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.places {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.handed {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.handedTitle {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	outline: none;
+	overflow-wrap: anywhere;
+}
+
+.handedTitle > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-positive);
+}
+
+.again {
+	align-self: flex-start;
+	margin-inline-start: var(--semantic-dimension-space-padding-small);
+}
+
+.foot {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.said {
+	outline: none;
+}
+
+.said:empty {
+	display: none;
+}
+
+.acts {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* What a row's press did, under the row. */
+.below {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	list-style: none;
+}

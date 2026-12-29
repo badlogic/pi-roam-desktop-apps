@@ -2,12 +2,7 @@
 // whole and nothing else in them. What a launcher or a system reads later is what was checked here.
 
 import { crc32, inflateSync } from "node:zlib";
-
-/** An icon's sizes, the order it is sent and kept in. */
-export const ICON_SIZES = [16, 32, 48, 128, 256, 512] as const;
-
-/** The most bytes of an icon's pictures together: a page's connection takes one message of 1 MiB. */
-export const ICON_MAX = 900_000;
+import { ICON_MAX, ICON_SIZES } from "./icon-sizes.ts";
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
