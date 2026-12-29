@@ -165,12 +165,15 @@ fi
 rm -f "$folder/start"
 
 # The same app under the name it had, or that the person gave it.
+count=0
 register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 for old in "$apps"/*.app; do
 	# shellcheck disable=SC3013 # macOS has it; a comparison of the names would trip over how Unicode writes them
 	if [ "$old" -ef "$target" ] || [ "$(owner "$old")" != "$bundle" ]; then continue; fi
 	"$register" -u "$old" >/dev/null 2>&1
-	rm -rf "$old"
+	# Away in one step: deleted in its place, an install that is killed would leave half of it there.
+	count=$((count + 1))
+	mv "$old" "$work/old-$count.app" || fail "The app under its old name could not be removed."
 done
 # So that Spotlight and Launchpad know it at once.
 "$register" -f "$target" >/dev/null 2>&1

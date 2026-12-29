@@ -255,7 +255,7 @@ test("what a killed install leaves is cleared, and its lock is no lock", async (
 	good(await install(folder({ id }), { home }));
 	assert.deepEqual(bundles(home), ["Budget.app"]);
 	// Killed at any moment: the next install works, and one whole bundle or none is there in between.
-	for (let ms = 20; ms < 1600; ms += 90) {
+	for (let ms = 20; ms < 1000; ms += 35) {
 		const dir = folder({ id, name: `Budget ${ms}`, start: secret });
 		const child = spawn("/bin/sh", [join(macos, "install.sh"), dir], { env: { ...process.env, HOME: home }, stdio: "ignore", detached: true });
 		const gone = new Promise((resolve) => child.on("exit", resolve));

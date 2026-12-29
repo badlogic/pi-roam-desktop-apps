@@ -497,24 +497,26 @@ test("a sandboxed frame without allow-downloads saves nothing, with a click or w
 	};
 	for (const way of Object.keys(ways)) pi.pages[`/attached-${way}`] = (send) => attach(send, way);
 	const got = {};
-	for (const clicked of [false, true]) {
+	// First with allow-downloads: else a frame whose script did not run at all would pass.
+	for (const [sandbox, clicked] of [["allow-scripts allow-downloads", false], ["allow-scripts", false], ["allow-scripts", true]]) {
 		for (const [way, code] of Object.entries(ways)) {
 			// A window opened by a click is the browser's, with its own downloads.
 			if (clicked && way === "open") continue;
-			await put(`<iframe id=w sandbox="allow-scripts" width=400 height=200 srcdoc="${`<button style='width:300px;height:120px' onclick='go()'>go</button><script>function go() { ${code} } onmessage = go</script>`.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></iframe>`);
+			await put(`<iframe id=w sandbox="${sandbox}" width=400 height=200 srcdoc="${`<button style='width:300px;height:120px' onclick='go()'>go</button><script>function go() { ${code} } onmessage = go</script>`.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></iframe>`);
 			await until("the frame", () => pi.page(`return document.querySelector("#w").contentWindow !== null`));
 			await new Promise((resolve) => setTimeout(resolve, 400));
 			if (clicked) await click(app.id, "#w");
 			else await pi.page(`document.querySelector("#w").contentWindow.postMessage("go", "*")`);
 			await never("nothing", () => false, 1200);
 			for (const file of saved()) {
-				got[`${way}${clicked ? ", clicked" : ""}`] = file;
+				got[`${sandbox.includes("downloads") ? "allowed " : ""}${way}${clicked ? ", clicked" : ""}`] = file;
 				rmSync(join(homedir(), "Downloads", file));
 			}
 		}
 	}
 	console.log("what a sandboxed frame saved:", got);
-	assert.deepEqual(got, {});
+	assert.deepEqual(Object.keys(got).filter((way) => !way.startsWith("allowed ")), []);
+	for (const way of ["blob", "data", "link", "download", "location", "frame"]) assert.ok(got[`allowed ${way}`], `with allow-downloads ${way} saves`);
 	assert.equal(await pi.page("return location.pathname"), "/view/somewhere-else");
 	assert.equal(ui(app.id, "count sheets of window 1"), "0", "and nothing is said about it");
 	await close(app);
@@ -689,7 +691,11 @@ test("microphone and camera: the app's own page is let through, a frame of anoth
 	console.log("getUserMedia of a frame of another site, allowed by the person:", framed);
 	assert.equal(framed, "NotAllowedError");
 	for (const [button, expected] of [["Don’t Allow", /^NotAllowedError$/], ["Allow", /^(granted|NotFoundError)$/]]) {
+		await quit(app.id);
+		await until("gone", () => !pi.isUp());
 		sh("tccutil", "reset", "Microphone", bundleId(app.id));
+		open(app);
+		await until("the page", () => pi.isUp());
 		await pi.page(`window.heard = undefined; (${ask}).then((r) => window.heard = r)`);
 		await asks();
 		screenshot("microphone");
