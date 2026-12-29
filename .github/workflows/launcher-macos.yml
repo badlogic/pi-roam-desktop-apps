@@ -8,6 +8,11 @@ on:
       - launcher/bin/pi-app-macos
       - .github/workflows/launcher-macos.yml
   workflow_dispatch:
+    inputs:
+      mutations:
+        description: Break each rule on purpose and expect its test to fail, in place of the tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,10 +23,11 @@ concurrency:
 
 jobs:
   test:
+    if: ${{ !inputs.mutations }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["macos-15", "macos-26", "macos-15-intel"]' || '["macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -37,6 +43,14 @@ jobs:
           persist-credentials: false
       - id: build
         run: sh build.sh
+      - name: The launcher in the repository
+        if: matrix.os == 'macos-15'
+        working-directory: launcher
+        run: |
+          if [ -f bin/pi-app-macos ]; then
+            (cd bin && grep ' [ *]*pi-app-macos$' SHA256SUMS | shasum -a 256 -c -)
+            cmp bin/pi-app-macos macos/build/pi-app || echo "::warning::launcher/bin/pi-app-macos is not what these sources build here"
+          fi
       - name: The rules
         run: node --test --test-reporter=spec test/rules.test.mjs
       - name: The scripts
@@ -60,3 +74,15 @@ jobs:
           path: |
             launcher/macos/build/pi-app
             launcher/macos/build/shots
+
+  mutations:
+    if: ${{ inputs.mutations }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node launcher/macos/test/mutations.mjs

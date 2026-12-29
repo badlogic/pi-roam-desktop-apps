@@ -37,19 +37,22 @@ answers a link that is used up or gone with an error status: curl then says so a
 
 ## Building and testing
 
-`.github/workflows/launcher-macos.yml` builds and tests on GitHub's Macs. By hand, on a Mac:
+`.github/workflows/launcher-macos.yml` builds and tests on GitHub's Macs: macOS 15 for each push, on `main` also
+macOS 26 and an Intel Mac. Started by hand (`gh workflow run launcher-macos.yml -f mutations=true`) it runs the broken rules. By hand, on a Mac:
 
 ```sh
 sh build.sh
 node --test test/rules.test.mjs test/scripts.test.mjs
 node --test test/window.test.mjs          # takes the screen, needs Accessibility for the terminal
 sh test/gatekeeper.sh <an installed app>  # a report
+node test/mutations.mjs [words]           # breaks each rule on purpose and expects its test to fail; 20 minutes
 ```
 
 `PI_APP=<path>` tests another launcher than the one just built, such as `launcher/bin/pi-app-macos`.
 
 `launcher/bin/pi-app-macos` is the workflow's artifact, never one built by hand. After a change here: take `pi-app` from the
-artifact of a green run, put it there, and write its line in `launcher/bin/SHA256SUMS`.
+artifact `launcher-macos-15` of a green run, put it there, and write its line in `launcher/bin/SHA256SUMS`. The same sources give
+the same file on the same runner image; the workflow warns when the file there is another than the one it built.
 
 ## Why it is so
 

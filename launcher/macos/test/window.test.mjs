@@ -666,7 +666,7 @@ test("the window's place is kept, and corrected when it is off the screen", asyn
 	await close(app);
 });
 
-test("localhost and [::1] over http, and a page served there may ask for the microphone", async () => {
+test("localhost and [::1] over http", async () => {
 	for (const host of ["localhost", "::1"]) {
 		const local = await startPi({ host });
 		local.open = true;
@@ -818,7 +818,7 @@ test("curl | sh installs, opens, signs in, and leaves no quarantine", async () =
 	const bad = await line("/app.sh");
 	assert.equal(bad.code, 1);
 	assert.match(bad.stderr, /not installed: app\.json is of a version/);
-	script = downloadScript(files("")); // none
+	script = downloadScript(files(""), true); // no start address, and lines of 76
 	assert.equal((await line("/app.sh")).code, 0);
 	await until("the page", () => pi.isUp());
 	await uninstall(id);
