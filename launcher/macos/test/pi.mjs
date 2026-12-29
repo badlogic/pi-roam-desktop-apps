@@ -71,7 +71,8 @@ export async function startPi({ host = "127.0.0.1", port = 0 } = {}) {
 				return send(200, "text/plain", to, { "set-cookie": `session=${name}; Path=/; HttpOnly; Max-Age=31536000` });
 			}
 			if (pi.pages[url.pathname]) return pi.pages[url.pathname](send, response, request);
-			if (url.pathname === "/at/app") {
+			// Where the page moves its address to has to be the app's page too: a reload goes there.
+			if (["/at/app", "/view/somewhere-else"].includes(url.pathname)) {
 				return pi.signedIn.has(session) || pi.open ? send(200, "text/html", body.app()) : send(401, "text/html", "<h1>Signed out</h1>");
 			}
 			return send(200, "text/html", `<!doctype html><title>${url.pathname}</title><p>${url.pathname}`);

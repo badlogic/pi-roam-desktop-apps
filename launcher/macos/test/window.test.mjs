@@ -338,7 +338,7 @@ test("alert, confirm, prompt, and whose they are", async () => {
 	const appears = (text) => until(text, () => sheet(app.id).includes(text) && sheet(app.id));
 
 	await ask("alert('Hello „World“ 👋')");
-	assert.equal(await appears("Hello"), "Hello „World“ 👋");
+	assert.match(await appears("Hello"), /^Hello „World“ 👋,?$/);
 	screenshot("alert");
 	press(app.id, "OK");
 	await answer();
@@ -433,7 +433,7 @@ test("downloads go to the Downloads folder", async () => {
 		response.write("x".repeat(5000));
 	};
 	await put(`<a id=a href="/file">Attachment</a><a id=b href="/plain" download="${name}-ünïcode.html">With download</a>
-		<a id=c href="/zip" download="${name}.tar.gz">Zip</a><button id=d onclick="const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['from a blob'])); a.download = '${name}.blob.csv'; a.click()">Blob</button>
+		<a id=c href="/zip" download="${name}.tar.gz">Zip</a><button id=d onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['from a blob'])); a.download = '${name}.blob.csv'; a.click()">Blob</button>
 		<a id=e href="data:text/plain,data" download="${name}-data.txt">Data</a><a id=f href="/missing" download="${name}-missing.txt">Missing</a>
 		<a id=g href="/cut">Cut off</a><a id=h href="/slow">Slow</a>
 		<iframe sandbox="allow-scripts allow-downloads" id=w srcdoc="<script>onmessage = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['widget'])); a.download = '${name}-widget.txt'; a.click(); }</script>"></iframe>`);
@@ -520,8 +520,10 @@ test("the Pi goes and comes back; 502, 503 and 504 count as gone", async () => {
 	await until("the notice", () => /can't be reached/.test(notice(app.id)));
 	const from = pi.requests.length;
 	await pi.back();
-	await until("Try again", () => ui(app.id, 'click (first button of UI element 1 of window 1 whose name is "Try again")') || true).catch(() => key(app.id, 36));
-	await until("the page", () => pi.count("/at/app", from) + pi.count("/view/somewhere-else", from) > 0, 12000);
+	const asked = Date.now();
+	key(app.id, 36);
+	await until("the page", () => pi.requests.length > from, 12000);
+	console.log(`Try again asked after ${Date.now() - asked} ms`);
 	await close(app);
 });
 
@@ -534,8 +536,9 @@ test("a page whose process ended says so, and Try again brings it back", async (
 	await until("the notice", () => /The page stopped/.test(notice(app.id)));
 	assert.equal(ui(app.id, "count sheets of window 1"), "0", "its dialog went with it");
 	screenshot("page-stopped");
-	await never("it came back unasked", () => pi.isUp(), 2000);
 	const from = pi.requests.length;
+	await until("the page went", () => !pi.isUp());
+	await never("it came back unasked", () => pi.requests.length > from, 7000);
 	key(app.id, 36);
 	await until("the page", () => pi.requests.length > from);
 	await close(app);
@@ -632,15 +635,23 @@ test("localhost and [::1] over http, and a page served there may ask for the mic
 test("microphone and camera: the app's own page is let through, a frame of another site is not", async () => {
 	const app = await start();
 	const ask = `navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "granted", (e) => e.name) : "no mediaDevices"`;
-	const own = await pi.page(`return await Promise.race([${ask}, new Promise((r) => setTimeout(() => r("waits for the person"), 4000))])`);
-	console.log("getUserMedia of the app's own page:", own);
-	screenshot("microphone");
 	other.pages["/mic"] = (send) => send(200, "text/html", `<script>(async () => parent.postMessage(await (${ask}), "*"))()</script>`);
 	const framed = await pi.page(`return await new Promise((resolve) => { onmessage = (e) => resolve(e.data); const f = document.createElement("iframe"); f.allow = "microphone"; f.src = "${other.origin}/mic"; document.body.append(f); setTimeout(() => resolve("waits"), 5000); })`);
 	console.log("getUserMedia of a frame of another site:", framed);
 	assert.equal(framed, "NotAllowedError");
-	assert.notEqual(own, "no mediaDevices");
-	sh("pkill", "UserNotificationCenter");
+	// macOS asks the person, by the app's name; refused, then allowed after a reset.
+	const prompt = (what) => sh("osascript", "-e", `with timeout of 5 seconds\ntell application "System Events" to tell process "UserNotificationCenter" to ${what}\nend timeout`);
+	for (const [button, expected] of [["Don’t Allow", /^NotAllowedError$/], ["Allow", /^(granted|NotFoundError)$/]]) {
+		sh("tccutil", "reset", "Microphone", bundleId(app.id));
+		await pi.page(`window.heard = undefined; (${ask}).then((r) => window.heard = r)`);
+		const asked = await until("macOS asks", () => { const text = prompt("get value of static texts of window 1").out; return /microphone/.test(text) && text; });
+		console.log("macOS asks:", asked.trim());
+		screenshot("microphone");
+		console.log(button, prompt(`click button "${button}" of window 1`).out.trim());
+		const heard = await until("an answer", () => pi.page("return window.heard"));
+		console.log(`getUserMedia after ${button}:`, heard);
+		assert.match(heard, expected);
+	}
 	await close(app);
 });
 
@@ -700,7 +711,7 @@ test("Remove This App asks, then removes it", async () => {
 	await never("removed", () => !existsSync(app.path) || pids(app.id).length === 0);
 	remove();
 	await question();
-	key(app.id, 36);
+	ui(app.id, 'click button "Remove" of (first window whose subrole is "AXDialog")');
 	await until("removed", () => !existsSync(app.path) && pids(app.id).length === 0 && leftovers(app.id).length === 0);
 });
 

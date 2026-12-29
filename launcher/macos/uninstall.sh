@@ -105,7 +105,7 @@ while :; do
 	for path in "$mine" "$library/WebKit/$bundle" "$library/Caches/$bundle" "$library/HTTPStorages/$bundle" \
 		"$library/HTTPStorages/$bundle.binarycookies" "$library/Cookies/$bundle.binarycookies" \
 		"$library/Preferences/$bundle.plist" "$library/Saved Application State/$bundle.savedState" \
-		"$(getconf DARWIN_USER_CACHE_DIR)$bundle" "$(getconf DARWIN_USER_TEMP_DIR)$bundle"; do
+		"$(getconf DARWIN_USER_CACHE_DIR)"*"$bundle" "$(getconf DARWIN_USER_TEMP_DIR)"*"$bundle"; do
 		if [ -e "$path" ]; then
 			left=1
 			rm -rf "$path"
