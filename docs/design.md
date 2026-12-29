@@ -18,11 +18,40 @@ Nothing is downloaded at run time from anywhere but the Pi. Nothing changes in P
 ## Two ways to install
 
 1. **On a computer connected to the Pi** (a machine the person has Use of at that place): the plugin's server copies the
-   files over the machine's connection and runs the install there.
+   files over the machine's connection and runs the install there. Who else gets at that computer comes first: "Who else is on
+   the computer".
 2. **On any other computer**, for whoever may read the target, people it is shared with included: Windows, a download, one
    `<name>.exe` made for that install; Mac, one Terminal command (`curl -fsSL '<address>' | sh`), because an app downloaded by
    a browser without an Apple Developer ID signature is refused by Gatekeeper. Neither file is signed: the sheet says what
    Windows will warn of.
+
+A person has at most 100 apps, of both ways together: each keeps an icon in the Pi, and anyone a thing is shared with can make
+them. A download nobody fetched goes after a day. One that was fetched and never opened stays in the list and loses its icon once its
+link ran out; it can only be removed and installed again.
+
+### Who else is on the computer
+
+An app keeps its start, later its browser's sign-in, in the person's own folder on the computer. Whoever may use that computer through
+the Pi, or have an agent work on it, can read them there and be that person. So the server looks before each install and each New
+sign-in on a connected computer (`computer-users.ts`), over every place that has the computer:
+
+- people with **Use** there;
+- people with **Read** alone, when the folders its sessions work in there overlap the apps' folders;
+- people who may write to a session whose agents have **Work** there.
+
+Others there: nothing is installed, the answer (`asks`) names them, and only a second call with the `key` of just these people installs.
+Someone more since then makes it ask again. By name only those the person meets at the place anyway, the rest as a number. Only the
+person's own agents: one line, no question. A look that fails, or takes more than 200,000 questions, counts as others.
+
+It knows this Pi alone and this moment alone: not who sits at the computer or reaches it another way, and nobody is told when
+someone gets the computer later. The user account on the computer has no lock against itself, so nothing on it can be hidden from an agent
+that works as that user.
+
+### A computer that stops answering
+
+Every step on a computer has a deadline: a question 20 s, a file 2 min, a launcher 3 min, tidying 10 s. A launcher that ran into it
+leaves the app as unsure in the list. What an install that was cut off left is removed by the next one after an hour, by that computer's own
+clock: the age is counted from the folder the install just made.
 
 ## The contract
 
@@ -61,7 +90,7 @@ Nothing is downloaded at run time from anywhere but the Pi. Nothing changes in P
   launcher's own says so with Try again; it tries again by itself every few seconds while not reachable. A 502, 503 or 504 for the
   top page is not reachable too: a proxy in front of a stopped Pi.
 - "Remove this app..." in the window's menu (Windows: the system menu; Mac: the app's menu) asks, then uninstalls it from this
-  computer. It says that the app's sign-in stays in the list on the Pi until it is removed there too.
+  computer ("Removing").
 
 ### Windows
 
@@ -128,6 +157,18 @@ none). No name or address is in it as text, so nothing needs quoting for a shell
 - `Info.plist` comes from `launcher/macos/Info.plist.template`, the Mac launcher's; the plugin fills `{{id}}` and `{{name}}`.
 - `launcher/bin/SHA256SUMS` is `sha256sum`'s format; the server refuses a launcher that is not the one listed.
 
+### The Terminal command
+
+The address in the command holds a key that fetches the script once and signs in nobody: a command is seen in process lists, shell
+histories and proxies. The start is made as the script is sent, as a Windows file's is, and is in nothing but that answer. A fetch that
+broke off has used the key up: the sheet says so and gives a new command. A `HEAD` uses nothing up.
+
+### The address
+
+The Pi's origin is worked out from its host names each time something is made: an install, a New sign-in, a file, a script. The one in
+the row only tells where the last link was made and is never used again. Is there none any more, nothing is made: the sheet, the file and
+the script say so, and the key stays good.
+
 ## Signing in
 
 The plugin adds the sign-in provider `desktop-app` (`SignInProviders`). A link is for one app and one person, used once: 7 days
@@ -137,10 +178,59 @@ person, the identity's subject the app's id, its label `<name> (desktop app)`, a
 `location.replace`, so Back does not return to the link. A used or expired link opened by a browser that is signed in as that
 app already goes on to the app's address as well: the first answer may have been lost on the way. So each app is a
 sign-in of its own in the person's list, and removing an app ends it. Someone a thing is shared with signs in as themself, with
-their own access and no more. Through a relay (Radius) such a sign-in does not count: the address is the Pi's own host name, and
+their own access and no more.
+
+A link, a command's key and a file that was not fetched yet are good only while their person has a sign-in from before they were made
+that never ended. So End sign-ins, which ends them all, ends every app that never started too, for good; signing out of one
+browser does not, while another is left. The app's own earlier sign-in counts, so it is ended only once the new one is there.
+
+In a browser that is signed in already, as another person or as the same one without the app, a link does nothing, says so and stays good
+(409): it would take that sign-in's place without a word.
+
+Through a relay (Radius) such a sign-in does not count: the address is the Pi's own host name, and
 without one only this device's own computer can be installed to (the sheet says why).
+
+## Files on the person's computer
+
+A widget works with local files through the web's own means; the launcher gives it no file access of its own, and nothing is
+uploaded unless the widget sends it somewhere.
+
+- **Open:** `<input type=file>` (several files, folders where the browser can) shows the system's dialog. A file dragged from
+  Explorer or Finder onto the page, also onto a widget's frame, arrives as a drop event. A drop the page does not take does nothing:
+  it never opens the file in the window or navigates. Files are read as the page asks for them, so a video of several GB opens
+  without being copied into memory first.
+- **Save:** every download of the page (a widget's `pi.download`, which Pi asks about first) opens the system's Save dialog with the
+  suggested name, in the folder used last by this app (at first Downloads). Choosing the file that was opened, and saying yes to the
+  system's "replace?", saves over it. Cancel cancels. A save that fails (disk full, no right) says so and leaves no half file; a
+  replaced file stays whole until the new one is complete.
+- **Not offered:** writing to a file without a dialog each time, reading a folder without being asked, running programs. That
+  would need permissions of its own.
 
 ## Removing
 
-An app is listed for the person who installed it. Remove ends its sign-in at once, then removes it from a connected computer when
-that is reachable; else its icon stays and opens a signed-out page. A person removed from the Pi takes their rows with them.
+People remove an app where they remove any other. Each way ends in the same state: no icon, no window, no browser data, and the
+app's sign-in ended on the Pi.
+
+| Where | Windows | Mac |
+| --- | --- | --- |
+| The system | Settings, Installed apps: every app is listed with its name, icon and "Pi Apps" as publisher | drag it to the Trash from `~/Applications/Pi Apps` |
+| The app itself | "Remove this app..." in the system menu | "Remove This App..." in the app's menu |
+| The Pi | Your apps, Remove (a connected computer: the files go too) | the same |
+
+- **Windows' list:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PiApps.<id>` (DisplayName, DisplayIcon, Publisher,
+  UninstallString `pi-app.exe --remove <id>`, QuietUninstallString `pi-app.exe --uninstall <id>`, InstallLocation, NoModify, NoRepair).
+  `--remove <id>` asks in a small dialog, removes, and says what happened if it failed. A half-removed app's entry stays usable.
+- **The question** names the app and says what goes and what stays: "Budget is removed from this computer. What you made in it stays
+  on your Pi." No second question.
+- **Telling the Pi:** before its files go, the launcher opens `<origin>/_pi-roam/sign-in/desktop-app/removed` in the app's own browser
+  data (a hidden web view when no window is open). That page posts with the sign-in it finds there, the server ends that app's sign-in
+  and drops it from the list, and the page sets its fragment to `#done` or `#failed`. The launcher waits 5 seconds at most and then
+  removes the files in any case; when the Pi was not told, it says the app is still in Your apps there. The server acts only on the
+  very app the sign-in belongs to. `--uninstall`, which the plugin and the quiet way use, tells the Pi too, but not when the plugin
+  passes `--known`, since the Pi has ended it already.
+- **The Trash on a Mac** tells nobody. Whenever any Pi app starts, or is installed, it clears what is left of apps whose bundle is
+  neither installed nor in the Trash (`~/Library/Application Support/Pi Apps/<id>`, their WebKit data, preferences and saved state).
+  The Pi keeps such an app in Your apps, with when it was last opened, until it is removed there.
+- **Only the desktop icon deleted:** the app is still in the Start menu and in Settings. Installing again brings the icon back.
+- A person removed from the Pi takes their rows with them. Where a target is gone, the window says so and that the app can be
+  removed from its menu.
