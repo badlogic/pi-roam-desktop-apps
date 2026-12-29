@@ -238,6 +238,8 @@ test("the sweep touches nothing it does not know", async () => {
 	process.kill(pids(running.id)[0], "SIGTERM");
 	await until("gone", () => !pi.isUp());
 	await sweep(by);
+	const [disk, number, path] = readFileSync(join(dataOf(running.id), "place"), "utf8").split("\n");
+	console.log("left:", disk, number, path, sh("sh", "-c", `ls -ld "/.vol/$(stat -f %d ~)/${number}"; mdfind "kMDItemCFBundleIdentifier == '${bundleId(running.id)}'"; echo mdfind; lsof +L1 | grep -i running; ls ~/Applications/Pi\\ Apps`).out);
 	await until("swept", () => leftovers(running.id).length === 0);
 	for (const name of Object.keys(mine)) rmSync(join(root, name), { recursive: true });
 	assert.ok(statSync(third.path).isDirectory());

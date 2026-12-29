@@ -38,7 +38,7 @@ if arguments.count == 2, arguments[1] == "--installed" {
 if arguments.count == 2, arguments[1] == "--tell-removed" {
 	MainActor.assumeIsolated {
 		guard let app = try? ownApp() else { exit(1) }
-		NSApplication.shared.setActivationPolicy(.prohibited)
+		NSApplication.shared.setActivationPolicy(.accessory)
 		let farewell = Farewell(app) { why in
 			if let why { fputs("The Pi could not be told: \(why)\n", stderr) }
 			exit(why == nil ? 0 : 1)
@@ -55,9 +55,13 @@ if arguments.count == 4, arguments[1] == "--say" {
 		if let icon = NSImage(contentsOf: URL(filePath: arguments[0]).deletingLastPathComponent().appending(path: "app.icns")) {
 			alert.icon = icon
 		}
-		NSApp.activate()
-		alert.runModal()
-		exit(0)
+		// Shown once the program runs as an app: before that VoiceOver finds nothing of it.
+		DispatchQueue.main.async {
+			NSApp.activate()
+			alert.runModal()
+			exit(0)
+		}
+		NSApplication.shared.run()
 	}
 }
 
