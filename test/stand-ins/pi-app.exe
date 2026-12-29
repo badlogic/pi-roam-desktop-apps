@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+// Stands in for the Windows launcher: the commands of docs/design.md on a folder that plays the PC (PI_APPS_HOME).
+// `behaves` in that folder makes it fail as a launcher can.
+const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+
+const home = process.env.PI_APPS_HOME;
+const [command, what] = process.argv.slice(2);
+const log = join(home, "commands.log");
+writeFileSync(log, `${JSON.stringify(process.argv.slice(2))}\n`, { flag: "a" });
+const behaves = existsSync(join(home, "behaves")) ? readFileSync(join(home, "behaves"), "utf8") : "";
+const answer = (value) => {
+	process.stdout.write(`${JSON.stringify(value)}\r\n`);
+	process.exit(value.ok ? 0 : 1);
+};
+if (behaves === "refuses") answer({ ok: false, error: "The disk is full (C:)." });
+if (behaves === "leaks") answer({ ok: false, error: `Bad file: ${readFileSync(join(what, "app.json"), "utf8")}` });
+if (behaves === "chatters") {
+	process.stderr.write("Access is denied.");
+	process.exit(5);
+}
+if (behaves === "silent") process.exit(3);
+const apps = join(home, "Pi Apps", "apps");
+if (command === "--install") {
+	const app = JSON.parse(readFileSync(join(what, "app.json"), "utf8"));
+	rmSync(join(what, "app.json"));
+	const folder = join(apps, app.id);
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "app.json"), JSON.stringify(app));
+	writeFileSync(join(folder, "icon.ico"), readFileSync(join(what, "icon.ico")));
+	answer({ ok: true, shortcuts: [`C:\\Users\\Ann\\Desktop\\${app.name}.lnk`] });
+} else if (command === "--uninstall") {
+	rmSync(join(apps, what), { recursive: true, force: true });
+	answer({ ok: true, shortcuts: [], left: existsSync(apps) ? readdirSync(apps).length : 0 });
+} else answer({ ok: false, error: "what?" });

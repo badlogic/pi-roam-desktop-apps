@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stands in for the Mac's download.sh.template.
+pi_app() {
+	folder=$(mktemp -d) || return 1
+	trap 'rm -rf "$folder"' EXIT
+	echo '{{install.sh}}' | base64 -d > "$folder/install.sh"
+	echo '{{pi-app}}' | base64 -d > "$folder/pi-app"
+	echo '{{Info.plist}}' | base64 -d > "$folder/Info.plist"
+	echo '{{app.icns}}' | base64 -d > "$folder/app.icns"
+	echo '{{app.json}}' | base64 -d > "$folder/app.json"
+	echo '{{start}}' | base64 -d > "$folder/start"
+	/bin/sh "$folder/install.sh" "$folder" --open
+}
+pi_app

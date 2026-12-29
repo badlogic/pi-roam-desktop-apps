@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "badlogic.desktop-apps",
+	"version": "0.1.0",
+	"title": "Desktop apps",
+	"description": "Install a widget, a board, a document, a session or a whole place of your Pi as an app on a Windows PC or a Mac: its own icon, its own window, nothing else of Pi around it.",
+	"icon": "computer",
+	"requires": ["pi.environments", "pi.sign-in"]
+}

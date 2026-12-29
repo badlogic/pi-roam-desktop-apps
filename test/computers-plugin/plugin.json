@@ -1,0 +1,7 @@
+{
+	"name": "test.computers",
+	"version": "0.0.1",
+	"title": "Computers for tests",
+	"description": "Computers that are folders of this machine and pass for a Windows PC, a Mac or something else.",
+	"requires": ["pi.environments"]
+}
