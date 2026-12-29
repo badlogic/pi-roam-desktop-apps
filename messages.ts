@@ -145,9 +145,9 @@ const de: typeof en = {
 	mac: "Mac",
 	macLine: "Gibt dir einen Befehl für das Terminal.",
 	othersCant:
-		"Dieser Pi hat noch keine eigene Adresse, also kann ihn kein anderer Computer öffnen. Trage zuerst unter „Public address“ einen Hostnamen ein.",
+		"Dieser Pi hat noch keine eigene Adresse, also kann ihn kein anderer Computer öffnen. Trage zuerst unter „Öffentliche Adresse“ einen Hostnamen ein.",
 	noAddress:
-		"Dieser Pi hat keine eigene Adresse, die dieser Computer erreicht. Trage zuerst in „Global settings“ unter „Public address“ einen Hostnamen ein.",
+		"Dieser Pi hat keine eigene Adresse, die dieser Computer erreicht. Trage zuerst in den globalen Einstellungen unter „Öffentliche Adresse“ einen Hostnamen ein.",
 
 	installing: (computer) => `Wird auf ${computer} installiert…`,
 	preparing: "Wird vorbereitet…",
@@ -241,11 +241,11 @@ export const SIGNED_OUT_TEXTS = {
 	de: {
 		signingIn: "Anmelden…",
 		used: "Die Anmeldung dieser App wurde schon benutzt oder ist abgelaufen",
-		usedText: "Öffne in deinem Pi deine Einstellungen, Desktop-Apps und wähle für diese App Neu anmelden.",
+		usedText: "Öffne in deinem Pi „Deine Einstellungen“, dann „Desktop-Apps“, und wähle für diese App Neu anmelden.",
 		failed: "Dein Pi antwortet nicht",
 		tryAgain: "Noch einmal versuchen",
 		signedOut: "Diese App ist abgemeldet",
 		signedOutText:
-			"Um sie wieder zu benutzen, öffne deinen Pi im Browser: deine Einstellungen, Desktop-Apps, Neu anmelden. Steht die App dort nicht, entferne sie hier und installiere sie neu.",
+			"Um sie wieder zu benutzen, öffne deinen Pi im Browser: „Deine Einstellungen“, „Desktop-Apps“, „Neu anmelden“. Steht die App dort nicht, entferne sie hier und installiere sie neu.",
 	},
 } as const;
