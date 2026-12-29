@@ -9,6 +9,9 @@ import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { newAppId } from "../app-file.ts";
+import { newLink, startAddress } from "../sign-in.ts";
+import { AppsStore } from "../store.ts";
 import { type PageWorld, pageWorld, says, shot, shown, WINDOW } from "./page-world.ts";
 import { BY, giveRole, makeComputer, makeDocument, pluginCopy } from "./world.ts";
 
@@ -216,13 +219,8 @@ describe("says why it shows nothing", () => {
 });
 
 describe("the first start", () => {
-	it("signs the window in and opens the app, Back leading nowhere; the same start again goes on; without it, it says so", async () => {
-		const b = await opened(WINDOW, { hosts: [] });
-		const thing = await makeDocument(w, w.home, "First");
-		// This Pi has no host name here, so the browser opens the start at the address it has.
-		const { newLink, startAddress } = await import("../sign-in.ts");
-		const { AppsStore } = await import("../store.ts");
-		const { newAppId } = await import("../app-file.ts");
+	/** An app of `thing` in the store, as an install leaves it, and its start at this Pi's own address. */
+	async function startOf(thing: ThingId) {
 		const app = newAppId();
 		const { secret, link } = newLink("connected");
 		await w.server.host.root(async (ctx) => {
@@ -233,25 +231,47 @@ describe("the first start", () => {
 			};
 			await (await ctx.get(AppsStore, {})).put({ row, icon: [], link }, ctx);
 		}, context);
-		const start = startAddress("", app, secret);
-		await b.evaluate(`localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
-		const { index } = await b.history();
+		return { secret, start: startAddress("", app, secret) };
+	}
+	const SIGN_OUT = `localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
+
+	it("signs the window in and opens the app; the same start again goes on; signed out since, it says that it was used", async () => {
+		const b = await opened(WINDOW);
+		const { secret, start } = await startOf(await makeDocument(w, w.home, "First"));
+		await b.evaluate(SIGN_OUT);
 		await w.page.open(start);
 		await b.wait(`${TITLE} === "First"`);
-		const after = await b.history();
-		assert.equal(after.index, index + 1);
-		assert.ok(
-			after.urls.every((url) => !url.includes(secret) && !url.includes("sign-in/desktop-app")),
-			"the start is in no history",
-		);
 		assert.ok(!(await b.evaluate<string>("document.documentElement.outerHTML")).includes(secret));
-
 		await w.page.open(start);
 		await b.wait(`${TITLE} === "First"`);
-
-		await b.evaluate(`localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+		await b.evaluate(SIGN_OUT);
 		await w.page.open(start);
 		await b.wait(says("was used already or ran out"));
 		await shot(w, "start-used");
+	});
+
+	it("can be tried again when the Pi doesn't answer, and is in no history then either", async () => {
+		const b = await opened(WINDOW);
+		const { secret, start } = await startOf(await makeDocument(w, w.home, "First"));
+		await b.evaluate(SIGN_OUT);
+		await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: `if (location.pathname.includes("desktop-app")) {
+				const real = fetch;
+				window.fetch = async () => { window.fetch = real; throw new TypeError("offline"); };
+			}`,
+		});
+		const { index } = await b.history();
+		await w.page.open(start);
+		await b.wait(says("Your Pi didn't answer"));
+		await shot(w, "start-failed");
+		// A real press: the browser keeps a page left without one out of its history by itself.
+		await b.click("#again");
+		await b.wait(`${TITLE} === "First"`);
+		const { index: now, urls } = await b.history();
+		assert.equal(now, index + 1);
+		assert.ok(
+			urls.every((url) => !url.includes(secret) && !url.includes("sign-in/desktop-app")),
+			urls.join(" "),
+		);
 	});
 });
