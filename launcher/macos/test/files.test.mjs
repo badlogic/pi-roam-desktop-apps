@@ -269,6 +269,36 @@ test("a widget opens a workbook, changes it and saves it over itself", async () 
 	await close(app);
 });
 
+test("files in Documents, on the Desktop and in Downloads: what macOS asks", async () => {
+	const app = await start();
+	const asked = () => sh("osascript", "-e", 'tell application "System Events" to tell process "UserNotificationCenter" to get value of static texts of window 1').out.trim();
+	const seen = {};
+	await pi.widget();
+	for (const place of ["Documents", "Desktop", "Downloads"]) {
+		const file = join(homedir(), place, `pi-app-test-${app.id}.txt`);
+		writeFileSync(file, "before");
+		await pi.frame(TAKES);
+		const look = setInterval(() => { const text = asked(); if (/would like/.test(text)) seen[place] = text; }, 500);
+		try {
+			await clickIn(app, "#one");
+			await pick(app.id, file);
+			assert.equal((await taken())[0].text, "before");
+			await pi.frame(`download(new Blob(["after"]), window.files[0].name)`);
+			await save(app.id, { replace: true });
+			await has(file, "after");
+			// And one that was not there.
+			await pi.frame(`download(new Blob(["new"]), "new-" + window.files[0].name)`);
+			await save(app.id);
+			await has(join(homedir(), place, `new-pi-app-test-${app.id}.txt`), "new");
+		} finally {
+			clearInterval(look);
+			sh("sh", "-c", `rm -f ~/${place}/*pi-app-test-*`);
+		}
+	}
+	console.log("macOS asked:", seen);
+	await close(app);
+});
+
 test("several files, a folder, none", async () => {
 	const app = await start();
 	const folder = join(temp(), "Ordner");
