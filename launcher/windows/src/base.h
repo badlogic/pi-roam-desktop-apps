@@ -28,6 +28,7 @@ std::optional<string> readFile(const wstring& path, size_t limit);
 void writeFile(const wstring& path, std::string_view bytes);  // whole or not at all: written beside, then moved
 bool removeFile(const wstring& path);                         // true: it is gone
 bool removeTree(const wstring& path);                         // true: it is gone; links are removed, not followed
+void removeEmptyFolder(const wstring& path);                  // only when nothing is in it, and no link to another place
 std::vector<wstring> list(const wstring& folder, bool folders);  // names in it
 
 inline bool isHeld(DWORD error) { return error == ERROR_SHARING_VIOLATION || error == ERROR_ACCESS_DENIED || error == ERROR_LOCK_VIOLATION; }

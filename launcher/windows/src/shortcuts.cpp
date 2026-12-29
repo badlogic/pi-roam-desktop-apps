@@ -136,7 +136,7 @@ std::vector<wstring> removeShortcuts(const wstring& id) {
     SHChangeNotify(SHCNE_DELETE, SHCNF_PATHW, path.c_str(), nullptr);
     out.push_back(path);
   }
-  RemoveDirectoryW(startMenu().c_str());  // only when nothing is left in it
+  removeEmptyFolder(startMenu());
   return out;
 }
 

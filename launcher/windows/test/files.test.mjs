@@ -52,7 +52,7 @@ test("open a workbook, change it, save it over the same file; the folder is kept
 	await w.frame(`const bytes = new Uint8Array(await files[0].arrayBuffer()); bytes[10] = 99; save(new Blob([bytes], { type: files[0].type }), files[0].name);`);
 	let box = await saveDialog(w.id);
 	assert.equal(readFileSync(file).compare(before), 0, "nothing before the answer");
-	assert.equal(await answerSave(box, file), "Büdget 2026.xlsx", "the suggested name");
+	assert.match(await answerSave(box, file), /^Büdget 2026(\.xlsx)?$/, "the suggested name; Windows may be set to hide its ending");
 	const question = await until("replace?", () => dialogOf(w.pid, "Confirm Save As"));
 	assert.equal(readFileSync(file).compare(before), 0);
 	pressIn(question, "Yes");
@@ -87,7 +87,7 @@ test("Cancel saves nothing, No to replacing goes back, several saves come one af
 	assert.equal(ask("windows", w.pid, "#32770").length, 1, "one dialog at a time");
 	pressIn(dialogOf(w.pid, "Save As"), "Cancel");
 	box = await until("the second", () => { const d = dialogOf(w.pid, "Save As"); return d && d.hwnd !== box.hwnd ? d : null; });
-	assert.equal(await answerSave(box, join(place, "b.txt")), "b.txt");
+	assert.match(await answerSave(box, join(place, "b.txt")), /^b(\.txt)?$/);
 	await until("the second is saved", () => existsSync(join(place, "b.txt")) && readFileSync(join(place, "b.txt"), "utf8") === "two");
 	assert.equal(readFileSync(file, "utf8"), "old");
 	await sleep(300);

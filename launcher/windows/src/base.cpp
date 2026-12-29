@@ -117,6 +117,12 @@ bool removeTree(const wstring& path) {
   return RemoveDirectoryW(path.c_str()) || !exists(path);
 }
 
+void removeEmptyFolder(const wstring& path) {
+  // Windows removes a link whatever is behind it: someone who moved the apps to another disk would lose them all.
+  const DWORD a = GetFileAttributesW(path.c_str());
+  if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_REPARSE_POINT)) RemoveDirectoryW(path.c_str());
+}
+
 std::vector<wstring> list(const wstring& folder, bool folders) {
   std::vector<wstring> out;
   WIN32_FIND_DATAW found;

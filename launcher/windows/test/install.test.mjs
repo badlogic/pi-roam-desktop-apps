@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { alive, app, appFolder, ask, boxesOf, cleanUp, closed, command, download, folders, hashOf, holding, icon, installed, launchers, leftovers, logging, newId, opened, packed, probe, processes, root, serve, sha, shipped, sleep, startMenu, uninstall, until, windowsOf, wordsOf, work, buttonOf } from "./lib.mjs";
@@ -214,6 +214,24 @@ test("a folder that cannot be written to: words, and the old app as it was", asy
 		assert.match((await command(shipped, "--install", packed(app()))).error, /cannot be written to/);
 	} finally {
 		free(root);
+	}
+});
+
+test("apps moved to another place by a link stay there, link and all", async () => {
+	const elsewhere = join(work, "moved"), a = app(), b = app({ name: "PiTest Other" });
+	if (existsSync(root)) return console.log("skipped: this person has apps");
+	mkdirSync(elsewhere);
+	symlinkSync(elsewhere, root, "junction");
+	try {
+		await installed(a);
+		await command(shipped, "--install", packed({ ...b, url: "x" }));
+		await installed(b);
+		await uninstall(b.id);
+		assert.ok(lstatSync(root).isSymbolicLink() && existsSync(join(elsewhere, "apps", a.id, "app.json")));
+		await uninstall(a.id);
+		assert.ok(lstatSync(root).isSymbolicLink());
+	} finally {
+		rmdirSync(root);
 	}
 });
 

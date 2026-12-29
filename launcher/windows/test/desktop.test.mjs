@@ -199,6 +199,7 @@ test("a full disk: words, and nothing half made", { skip }, async () => {
 		assert.equal(changed.ok, false);
 		assert.deepEqual(JSON.parse(readFileSync(join(appFolder(kept.id), "app.json"), "utf8")), kept);
 		assert.ok(existsSync(join(folders.desktop, "PiTest Kept.lnk")));
+		assert.ok(lstatSync(root).isSymbolicLink(), "the link to the other disk stays");
 		// A file saved from the page onto the full disk, over one that is there.
 		const s = await server(widgetRoutes), w = app({ url: `${s.base}/at/x` }), place = join(work, "small disk"), file = join(place, "book.xlsx");
 		unlinkSync(join(mount, "filler"));
@@ -222,8 +223,7 @@ test("a full disk: words, and nothing half made", { skip }, async () => {
 		console.log(error); // what comes below may fail for the same reason, and would hide it
 		throw error;
 	} finally {
-		// Removing the last app takes the empty folder along, the junction as well.
-		if (existsSync(root) && lstatSync(root).isSymbolicLink()) rmdirSync(root);
+		if (existsSync(root) && lstatSync(root).isSymbolicLink()) rmdirSync(root); // the junction alone
 		writeFileSync(script, `select vdisk file="${disk}"\r\ndetach vdisk\r\n`);
 		try { execFileSync("diskpart", ["/s", script]); } catch (error) { console.log(`the small disk stays: ${error.stdout}`); }
 	}

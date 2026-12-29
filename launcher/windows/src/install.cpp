@@ -93,7 +93,7 @@ void sweep() {
 }
 
 // True: only the one that runs is left over, which cannot delete itself.
-bool pruneLaunchers() {
+bool pruneLaunchers(DWORD wait) {
   const std::vector<wstring> ids = installedIds();
   std::vector<wstring> used = pinnedTargets(ids);
   for (const wstring& launcher : entryLaunchers()) used.push_back(launcher);
@@ -108,13 +108,13 @@ bool pruneLaunchers() {
     const wstring path = launcherPath(name);
     if (std::any_of(used.begin(), used.end(), [&](const wstring& u) { return _wcsicmp(u.c_str(), path.c_str()) == 0; })) continue;
     if (_wcsicmp(own.c_str(), path.c_str()) == 0) ownLeft = true;
-    else retry(200, [&] { return removeTree(launchersFolder() + L"\\" + name); });  // one that still runs goes the next time
+    else retry(wait, [&] { return removeTree(launchersFolder() + L"\\" + name); });  // one that still runs goes the next time
   }
   return ownLeft;
 }
 
 void removeEmptyFolders() {
-  for (const wstring& folder : {appsFolder(), launchersFolder(), rootFolder()}) RemoveDirectoryW(folder.c_str());
+  for (const wstring& folder : {appsFolder(), launchersFolder(), rootFolder()}) removeEmptyFolder(folder);
 }
 
 wstring placeLauncher(const string& program) {
@@ -291,14 +291,14 @@ std::vector<wstring> install(Package package, const string& program, Open open) 
           writeEntry(*old, launcherPath(oldRecord->launcher));
         }
       }
-      pruneLaunchers();
+      pruneLaunchers(200);
     } catch (const Failure&) {}
     instance.release();
     if (isNew) { lock.release(); removeEmptyFolders(); }
     else if (wasOpen && oldRecord) openApp(app.id, launcherPath(oldRecord->launcher));
     throw;
   }
-  pruneLaunchers();
+  pruneLaunchers(200);
   instance.release();
   lock.release();
   if (open == Open::Yes || (open == Open::IfWasOpen && wasOpen)) openApp(app.id, launcher);
@@ -334,7 +334,7 @@ Removed uninstall(const wstring& id, bool tell) {
     // Last: cut off before this, Windows' list still has the app and can finish it.
     removeEntry(id);
     sweep();
-    ownLeft = pruneLaunchers();
+    ownLeft = pruneLaunchers(3000);  // Windows lets go of a program a moment after it ended
   }
   removeEmptyFolders();
   if (ownLeft) tidyLater();
@@ -349,7 +349,7 @@ void tidyAsCopy(DWORD waitFor, HANDLE file) {
   try {
     if (isFolder(rootFolder())) {
       Lock lock;
-      pruneLaunchers();
+      pruneLaunchers(3000);
     }
     removeEmptyFolders();
   } catch (const Failure&) {}  // the next install or removal does it
