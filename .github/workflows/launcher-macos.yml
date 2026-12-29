@@ -92,6 +92,10 @@ jobs:
 
   mutations:
     if: ${{ inputs.mutations }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -101,3 +105,5 @@ jobs:
         with:
           persist-credentials: false
       - run: node launcher/macos/test/mutations.mjs
+        env:
+          SHARD: ${{ matrix.shard }}/3

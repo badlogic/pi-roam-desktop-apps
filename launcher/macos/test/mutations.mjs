@@ -10,6 +10,7 @@ const macos = fileURLToPath(new URL("..", import.meta.url));
 const [page, app, file, dialogs, downloads] = ["Page", "App", "AppFile", "Dialogs", "Downloads"].map((name) => `src/${name}.swift`);
 const removing = "src/Removing.swift";
 const w = "window", s = "scripts", r = "rules", f = "files", d = "removing";
+const [shard, shards] = (process.env.SHARD ?? "1/1").split("/").map(Number);
 // [what is broken, file, from, to, test file, its test's name]
 const all = [
 	["the start address stays after it worked", page, "if app.isReached(web.url) { startWorked() }", "", w, "the first start signs in"],
@@ -65,7 +66,9 @@ const all = [
 	["another copy counts for nothing", removing, "if isKnownElsewhere(AppFile.bundlePrefix + id)", "if false", d, "still somewhere"],
 	["any folder is swept", removing, "where id != own && isID(id) &&", "where id != own &&", d, "touches nothing"],
 	["an app that runs is swept", "uninstall.sh", 'if [ "$option" = --left ] && {', "if false && {", d, "touches nothing"],
-].filter(([what]) => process.argv.length < 3 || process.argv.slice(2).some((words) => what.includes(words)));
+].filter(([what]) => process.argv.length < 3 || process.argv.slice(2).some((words) => what.includes(words)))
+	// A third of them by SHARD=1/3, beside each other on three Macs.
+	.filter((_, n) => n % shards === shard - 1);
 
 /** Runs one test in `folder`: whether it passed, and why not. */
 function run(folder, tests, name) {
