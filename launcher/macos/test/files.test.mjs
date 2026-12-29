@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, st
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { key, never, pids, screenshot, sh, temp, tool, ui, until } from "./lib.mjs";
-import { click, close, noSheet, open, other, panel, pi, pick, place, press, put, save, sheet, start, test } from "./screen.mjs";
+import { click, close, noSheet, open, other, panel, pi, pick, place, press, pressIn, put, save, sheet, start, test } from "./screen.mjs";
 
 const Downloads = join(homedir(), "Downloads");
 const has = (file, content) => until(file, () => existsSync(file) && readFileSync(file).equals(Buffer.from(content)));
@@ -15,7 +15,8 @@ const clickIn = async (app, selector) => {
 	const at = await place(app.id, selector, true);
 	tool("click", at.x, at.y);
 };
-const attachment = (path, name, text) => (pi.pages[path] = (send) => send(200, "application/octet-stream", text, { "content-disposition": `attachment; filename="${name}"` }));
+/** A file the browser could show, but for its header. */
+const attachment = (path, name, text) => (pi.pages[path] = (send) => send(200, "text/plain", text, { "content-disposition": `attachment; filename="${name}"` }));
 
 // ---- saving
 
@@ -53,7 +54,7 @@ test("each download asks where it goes: Downloads at first, then the folder used
 	// Cancel cancels, and says nothing.
 	await click(app.id, "#a");
 	await panel(app.id, "Save");
-	press(app.id, "Cancel");
+	await pressIn(app.id, "Cancel");
 	await noSheet(app.id);
 	await never("a word about it", () => ui(app.id, "count sheets of window 1") !== "0");
 	assert.ok(!existsSync(join(folder, `${name}.txt`)));
@@ -410,10 +411,10 @@ test("a film of 3 GB plays and is read in slices, without coming into memory", a
 
 // ---- drops from the Finder
 
-/** A Finder window with `folder`, beside the app's. */
+/** A Finder window with `folder`, beside the app's: on macOS 26 none is narrower than 500. */
 async function finder(app, folder) {
-	ui(app.id, "set position of window 1 to {430, 40}");
-	ui(app.id, "set size of window 1 to {590, 640}");
+	ui(app.id, "set position of window 1 to {505, 40}");
+	ui(app.id, "set size of window 1 to {515, 640}");
 	const done = sh("osascript", "-e", `tell application "Finder"\nclose windows\nset w to make new Finder window to (POSIX file "${folder}" as alias)\nset current view of w to icon view\nset bounds of w to {0, 60, 420, 460}\nactivate\nend tell`);
 	assert.equal(done.code, 0, done.out);
 	const pid = sh("pgrep", "-x", "Finder").out.trim();

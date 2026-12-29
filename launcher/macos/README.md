@@ -49,7 +49,7 @@ node --test test/window.test.mjs          # this and the next two take the scree
 node --test test/files.test.mjs
 node --test test/removing.test.mjs        # puts apps of its own into the Trash and into Applications
 sh test/gatekeeper.sh <an installed app>  # a report
-node test/mutations.mjs [words]           # breaks each rule on purpose and expects its test to fail; an hour
+node test/mutations.mjs [words]...        # breaks each rule on purpose and expects its test to fail; an hour
 ```
 
 `PI_APP=<path>` tests another launcher than the one just built, such as `launcher/bin/pi-app-macos`.

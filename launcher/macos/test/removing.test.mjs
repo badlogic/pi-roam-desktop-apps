@@ -45,23 +45,22 @@ test("Remove This App asks once, tells the Pi, and leaves nothing", async () => 
 	await never("a last word", () => speaker(), 2000);
 });
 
-test("the Pi can't be told: the app goes all the same, and says so", async () => {
-	const cases = {
-		"no answer": () => { pi.pages[REMOVED] = () => {}; },
-		"an error": () => { pi.status = 500; },
-		"it says no": () => { pi.signedIn.clear(); },
-		"it sends elsewhere": () => { pi.pages[REMOVED] = (send) => send(302, "text/plain", "", { location: `${other.origin}/elsewhere` }); },
-	};
-	for (const [what, prepare] of Object.entries(cases)) {
+const UNTOLD = {
+	"no answer": () => { pi.first = REMOVED; pi.pages[REMOVED] = () => {}; },
+	"an error": () => { pi.status = 500; },
+	"it says no": () => { pi.signedIn.clear(); },
+	"it sends elsewhere": () => { pi.first = REMOVED; pi.pages[REMOVED] = (send) => send(302, "text/plain", "", { location: `${other.origin}/elsewhere` }); },
+};
+for (const [what, prepare] of Object.entries(UNTOLD))
+	test(`the Pi can't be told (${what}): the app goes all the same, and says so`, async () => {
 		const app = await signedIn(`untold${what.length}`);
-		// The stand-in answers its own pages before those of a test: this one goes before them.
-		pi.first = what === "no answer" || what === "it sends elsewhere" ? REMOVED : undefined;
 		prepare();
 		const asked = Date.now();
 		await remove(app, "Budget");
-		await until(`removed: ${what}`, () => gone(app), 14000);
+		// Five seconds for the Pi, the rest for a slow Mac.
+		await until("removed", () => gone(app), 20000);
 		console.log(`${what}: gone after ${Date.now() - asked} ms`);
-		const last = await until(`the last word (${sh("pgrep", "-fl", "--", "--say").out.trim()})`, () => said());
+		const last = await until("the last word", () => said());
 		assert.match(last, /“Budget” is removed from this Mac[^]*could not be told[^]*may still be listed in Your apps/);
 		if (what === "no answer") screenshot("not-told");
 		await until("the last word read", () => {
@@ -70,12 +69,9 @@ test("the Pi can't be told: the app goes all the same, and says so", async () =>
 			tool("click", x + w / 2, y + h / 2);
 			return false;
 		});
-		delete pi.pages[REMOVED];
-		Object.assign(pi, { status: 0, first: undefined });
 		await until("nothing left", () => leftovers(app.id).length === 0);
-	}
-	assert.equal(other.requests.filter((r) => r.path === "/elsewhere").length, 0);
-});
+		assert.equal(other.requests.filter((r) => r.path === "/elsewhere").length, 0);
+	});
 
 test("uninstall.sh tells the Pi with the app's sign-in, unless it is known", async () => {
 	for (const runs of [true, false]) {
@@ -208,7 +204,7 @@ test("an app on a disk that is not here keeps its data", async () => {
 		await quit(app.id);
 		await until("gone", () => !pi.isUp());
 		await detach();
-		await sweep(by);
+		assert.match(await sweep(by), new RegExp(`${app.id}: kept, its disk is not here`));
 		assert.ok(existsSync(webData(app.id)), "its disk is away");
 		attach();
 		await sweep(by);

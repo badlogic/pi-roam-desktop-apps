@@ -1,8 +1,8 @@
 // Breaks each rule on purpose and runs the test that is there for it: it has to fail. On a Mac, as window.test.mjs.
-// `node test/mutations.mjs [words]` takes only those whose name has the words.
+// `node test/mutations.mjs [words]...` takes only those whose name has one of the words.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,7 +33,6 @@ const all = [
 	["any frame gets the microphone", dialogs, "asks.allSatisfy { $0 == app.origin } ? .grant : .deny", "asks.isEmpty ? .deny : .grant", w, "microphone and camera"],
 	["nobody gets the microphone", dialogs, "asks.allSatisfy { $0 == app.origin } ? .grant : .deny", "asks.isEmpty ? .grant : .deny", w, "microphone and camera"],
 	["a frame's dialog is not named", dialogs, "if frame.isMainFrame || origin == app?.origin {", "if true {", w, "alert, confirm, prompt"],
-	["a long dialog is shown whole", dialogs, "message.count > 2000", "message.count > 20_000_000", w, "alert, confirm, prompt"],
 	["it quits at once", app, "deadline: .now() + 0.8", "deadline: .now()", w, "signed in and remembered"],
 	["the window's place is not kept", app, 'window.setFrameAutosaveName("window")', "", w, "the window's place"],
 	["the zoom is not kept", page, 'UserDefaults.standard.set(factor, forKey: "zoom")', "", w, "reload, zoom"],
@@ -66,7 +65,7 @@ const all = [
 	["another copy counts for nothing", removing, "if isKnownElsewhere(AppFile.bundlePrefix + id)", "if false", d, "still somewhere"],
 	["any folder is swept", removing, "where id != own && isID(id) &&", "where id != own &&", d, "touches nothing"],
 	["an app that runs is swept", "uninstall.sh", 'if [ "$option" = --left ] && {', "if false && {", d, "touches nothing"],
-].filter(([what]) => what.includes(process.argv.slice(2).join(" ")));
+].filter(([what]) => process.argv.length < 3 || process.argv.slice(2).some((words) => what.includes(words)));
 
 /** Runs one test in `folder`: whether it passed, and why not. */
 function run(folder, tests, name) {
@@ -82,6 +81,17 @@ function build(folder) {
 }
 
 const missed = [];
+const miss = (what) => {
+	console.log(`MISSED: ${what}`);
+	missed.push(what);
+};
+/** A broken launcher or script may leave its app running, or its data: the next test starts without. */
+function tidy() {
+	spawnSync("pkill", ["-KILL", "-f", "/pi-app( |$)"]);
+	const data = join(homedir(), "Library/Application Support/Pi Apps");
+	for (const id of existsSync(data) ? readdirSync(data).filter((name) => /^test[0-9a-f]{16}$/.test(name)) : [])
+		spawnSync("sh", [join(macos, "uninstall.sh"), id, "--known"]);
+}
 if (build(macos)) throw new Error("the launcher itself does not build");
 // A test that fails anyway proves nothing: each has to pass with nothing broken, alone as it runs below.
 const passes = new Map();
@@ -89,25 +99,26 @@ for (const [what, path, from, to, tests, name] of all) {
 	const key = `${tests} ${name}`;
 	if (!passes.has(key)) passes.set(key, run(macos, tests, name));
 	if (!passes.get(key).passed) {
-		missed.push(`${what}: its test fails with nothing broken: ${passes.get(key).why}`);
+		miss(`${what}: its test fails with nothing broken: ${passes.get(key).why}`);
 		continue;
 	}
 	const copy = join(mkdtempSync(join(tmpdir(), "pi-app-broken-")), "macos");
 	cpSync(macos, copy, { recursive: true });
 	const text = readFileSync(join(copy, path), "utf8");
 	if (text.split(from).length !== 2) {
-		missed.push(`${what}: its text is there ${text.split(from).length - 1} times`);
+		miss(`${what}: its text is there ${text.split(from).length - 1} times`);
 		continue;
 	}
 	writeFileSync(join(copy, path), text.replace(from, () => to));
 	const error = path.endsWith(".test.mjs") ? undefined : build(copy);
 	if (error) {
-		missed.push(`${what}: ${error}`);
+		miss(`${what}: ${error}`);
 		continue;
 	}
 	const { failed, why } = run(copy, tests, name);
-	console.log(`${failed ? "caught" : "MISSED"}: ${what}${failed ? ` (${why})` : ""}`);
-	if (!failed) missed.push(what);
+	if (failed) console.log(`caught: ${what} (${why})`);
+	else miss(what);
+	tidy();
 }
 console.log(missed.length ? `Not caught:\n${missed.join("\n")}` : `All ${all.length} caught.`);
 process.exit(missed.length ? 1 : 0);

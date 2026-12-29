@@ -90,6 +90,21 @@ case "texts":  // <pid>: every text its windows show
 		for child in value as? [AXUIElement] ?? [] { walk(child, depth + 1) }
 	}
 	walk(AXUIElementCreateApplication(pid_t(args[2])!), 0)
+case "field":  // <pid>: what is in the first text field of its first sheet
+	func walk(_ element: AXUIElement, _ inSheet: Bool, _ depth: Int) -> String? {
+		var value: AnyObject?
+		AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
+		let role = value as? String
+		if inSheet, role == kAXTextFieldRole, AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success {
+			return value as? String
+		}
+		guard depth < 25, AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success else { return nil }
+		for child in value as? [AXUIElement] ?? [] {
+			if let text = walk(child, inSheet || role == kAXSheetRole, depth + 1) { return text }
+		}
+		return nil
+	}
+	print(walk(AXUIElementCreateApplication(pid_t(args[2])!), false, 0) ?? "")
 case "find":  // <pid> <name>: x y width height of what has that name on the screen
 	if let r = find(AXUIElementCreateApplication(pid_t(args[2])!), args[3]) { print(r.minX, r.minY, r.width, r.height) }
 case "drag":  // from x y to x y, as slowly as a hand

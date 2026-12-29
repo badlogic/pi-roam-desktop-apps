@@ -68,8 +68,15 @@ export const put = (html) => pi.page(`document.querySelector("#stage").innerHTML
 
 // ---- the system's panels
 
-const inPanel = (id, what) => ui(id, `${what} of sheet 1 of window 1`);
-export const panel = (id, button) => until(`a panel with ${button}`, () => inPanel(id, `exists button "${button}"`) === "true");
+// Found by name anywhere in the app: macOS 26 has a panel's buttons deeper in it than macOS 15.
+const button = (id, name) => tool("find", pids(id)[0], name);
+export const panel = (id, name) => until(`a panel with ${name}`, () => ui(id, "count sheets of window 1") !== "0" && button(id, name));
+/** Clicks a button of a panel, again if it was still moving. */
+export async function pressIn(id, name) {
+	const at = await until(`the button ${name}`, () => button(id, name));
+	const [x, y, w, h] = at.split(" ").map(Number);
+	tool("click", x + w / 2, y + h / 2);
+}
 /** Types a path into the panel that is open: it goes to that folder, or takes that file. */
 export async function goTo(id, path) {
 	// Keys pressed while a panel moves in are lost.
@@ -93,21 +100,20 @@ export async function pick(id, path) {
 /** Saves in the panel that is open; gives the name it suggested. */
 export async function save(id, { to, replace = false, shot } = {}) {
 	await panel(id, "Save");
-	const suggested = inPanel(id, "get value of text field 1");
+	const suggested = tool("field", pids(id)[0]);
 	if (to) await goTo(id, to);
 	if (shot) screenshot(shot);
-	press(id, "Save");
-	if (replace) {
-		await until("the question", () => ui(id, 'exists button "Replace" of sheet 1 of sheet 1 of window 1') === "true");
-		ui(id, 'click button "Replace" of sheet 1 of sheet 1 of window 1');
-	}
+	// Clicked until the panel took it: a click while it moves in is lost.
+	const took = () => (replace ? button(id, "Replace") : ui(id, "count sheets of window 1") === "0" || !button(id, "Save"));
+	await until("the panel takes Save", async () => took() || (await pressIn(id, "Save"), await until("", took, 1500).then(() => true, () => false)));
+	if (replace) await until("the question answered", async () => !button(id, "Replace") || (await pressIn(id, "Replace"), false));
 	return suggested;
 }
 
 // A test that failed leaves nothing for the next one.
 afterEach(async () => {
 	for (const id of made.splice(0)) if (existsSync(dataOf(id)) || pids(id).length) await uninstall(id);
-	Object.assign(pi, { status: 0, startPage: undefined, replaces: true, open: true });
+	Object.assign(pi, { status: 0, startPage: undefined, first: undefined, replaces: true, open: true });
 	await until("the page went", () => !pi.isUp());
 });
 after(async () => {
