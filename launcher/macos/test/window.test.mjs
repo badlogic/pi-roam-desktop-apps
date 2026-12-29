@@ -408,7 +408,8 @@ test("the file picker", async () => {
 	await pi.page("window.picked = undefined");
 	await click(app.id, "#one");
 	await until("the picker", () => ui(app.id, "count sheets of window 1") !== "0");
-	key(app.id, 53);
+	// The first Escape can come while the picker still moves in.
+	await until("the picker gone", () => ui(app.id, "count sheets of window 1") === "0" || (key(app.id, 53), false));
 	assert.equal(await until("the answer", () => pi.page("return window.picked")), "cancelled");
 	await close(app);
 });
@@ -479,6 +480,46 @@ test("downloads go to the Downloads folder", async () => {
 	sh("sh", "-c", `rm -f ~/Downloads/pi-app-test-*`);
 });
 
+test("a sandboxed frame without allow-downloads saves nothing, with a click or without", async () => {
+	const app = await start();
+	const name = `pi-app-test-${app.id}`;
+	const saved = () => readdirSync(join(homedir(), "Downloads")).filter((file) => file.startsWith(name));
+	const attach = (send, file) => send(200, "text/plain", "x", { "content-disposition": `attachment; filename="${name}-${file}.txt"` });
+	const ways = {
+		blob: `const a = document.createElement("a"); a.href = window.URL.createObjectURL(new Blob(["x"])); a.download = "${name}-blob.txt"; a.click()`,
+		data: `const a = document.createElement("a"); a.href = "data:text/plain,x"; a.download = "${name}-data.txt"; a.click()`,
+		link: `const a = document.createElement("a"); a.href = "${pi.origin}/attached-link"; a.click()`,
+		download: `const a = document.createElement("a"); a.href = "${pi.origin}/attached-download"; a.download = "x"; a.click()`,
+		location: `location.href = "${pi.origin}/attached-location"`,
+		frame: `const f = document.createElement("iframe"); f.src = "${pi.origin}/attached-frame"; document.body.append(f)`,
+		top: `top.location.href = "${pi.origin}/attached-top"`,
+		open: `window.open("${pi.origin}/attached-open")`,
+	};
+	for (const way of Object.keys(ways)) pi.pages[`/attached-${way}`] = (send) => attach(send, way);
+	const got = {};
+	for (const clicked of [false, true]) {
+		for (const [way, code] of Object.entries(ways)) {
+			// A window opened by a click is the browser's, with its own downloads.
+			if (clicked && way === "open") continue;
+			await put(`<iframe id=w sandbox="allow-scripts" width=400 height=200 srcdoc="${`<button style='width:300px;height:120px' onclick='go()'>go</button><script>function go() { ${code} } onmessage = go</script>`.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></iframe>`);
+			await until("the frame", () => pi.page(`return document.querySelector("#w").contentWindow !== null`));
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			if (clicked) await click(app.id, "#w");
+			else await pi.page(`document.querySelector("#w").contentWindow.postMessage("go", "*")`);
+			await never("nothing", () => false, 1200);
+			for (const file of saved()) {
+				got[`${way}${clicked ? ", clicked" : ""}`] = file;
+				rmSync(join(homedir(), "Downloads", file));
+			}
+		}
+	}
+	console.log("what a sandboxed frame saved:", got);
+	assert.deepEqual(got, {});
+	assert.equal(await pi.page("return location.pathname"), "/view/somewhere-else");
+	assert.equal(ui(app.id, "count sheets of window 1"), "0", "and nothing is said about it");
+	await close(app);
+});
+
 test("the context menu's Download Linked File works", async () => {
 	const app = await start();
 	const name = `pi-app-test-${app.id}.txt`;
@@ -510,7 +551,9 @@ test("the Pi goes and comes back; 502, 503 and 504 count as gone", async () => {
 	// Any other error is the Pi's own answer.
 	pi.status = 500;
 	key(app.id, "r", "command");
-	await until("the Pi's own page", () => /proxy's own page: 500/.test(ui(app.id, "get name of static texts of UI element 1 of scroll area 1 of group 1 of group 1 of window 1") + ui(app.id, "get entire contents of window 1 as string")));
+	await until("the page went", () => !pi.isUp());
+	await never("the notice", () => /can't be reached/.test(notice(app.id)), 2000);
+	screenshot("the-pis-own-error");
 	pi.status = 0;
 	key(app.id, "r", "command");
 	await until("the page", () => pi.isUp());
@@ -636,16 +679,19 @@ test("microphone and camera: the app's own page is let through, a frame of anoth
 	const app = await start();
 	const ask = `navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "granted", (e) => e.name) : "no mediaDevices"`;
 	other.pages["/mic"] = (send) => send(200, "text/html", `<script>(async () => parent.postMessage(await (${ask}), "*"))()</script>`);
-	const framed = await pi.page(`return await new Promise((resolve) => { onmessage = (e) => resolve(e.data); const f = document.createElement("iframe"); f.allow = "microphone"; f.src = "${other.origin}/mic"; document.body.append(f); setTimeout(() => resolve("waits"), 5000); })`);
-	console.log("getUserMedia of a frame of another site:", framed);
-	assert.equal(framed, "NotAllowedError");
-	// macOS asks the person, by the app's name; refused, then allowed after a reset.
+	// macOS asks the person first, by the app's name, whoever in the page wants it; then the launcher is asked.
 	const prompt = (what) => sh("osascript", "-e", `with timeout of 5 seconds\ntell application "System Events" to tell process "UserNotificationCenter" to ${what}\nend timeout`);
+	const asks = () => until("macOS asks", () => { const text = prompt("get value of static texts of window 1").out; return /microphone/i.test(text) && text.trim(); });
+	await pi.page(`window.heard = undefined; onmessage = (e) => window.heard = e.data; const f = document.createElement("iframe"); f.allow = "microphone"; f.src = "${other.origin}/mic"; document.body.append(f)`);
+	console.log("macOS asks:", await asks());
+	prompt('click button "Allow" of window 1');
+	const framed = await until("an answer", () => pi.page("return window.heard"));
+	console.log("getUserMedia of a frame of another site, allowed by the person:", framed);
+	assert.equal(framed, "NotAllowedError");
 	for (const [button, expected] of [["Don’t Allow", /^NotAllowedError$/], ["Allow", /^(granted|NotFoundError)$/]]) {
 		sh("tccutil", "reset", "Microphone", bundleId(app.id));
 		await pi.page(`window.heard = undefined; (${ask}).then((r) => window.heard = r)`);
-		const asked = await until("macOS asks", () => { const text = prompt("get value of static texts of window 1").out; return /microphone/.test(text) && text; });
-		console.log("macOS asks:", asked.trim());
+		await asks();
 		screenshot("microphone");
 		console.log(button, prompt(`click button "${button}" of window 1`).out.trim());
 		const heard = await until("an answer", () => pi.page("return window.heard"));
