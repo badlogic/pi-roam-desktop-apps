@@ -32,11 +32,14 @@ Nothing is downloaded at run time from anywhere but the Pi. Nothing changes in P
 { "v": 1, "id": "k3v9x2m4q8", "name": "Budget", "url": "https://pi.example/at/w/<ws>/t/<thing>?app=badlogic.desktop-apps.window", "start": "https://pi.example/_pi-roam/sign-in/desktop-app/#<app>.<secret>" }
 ```
 
-- `id`: `[a-z0-9]{10,32}`, the server's, unguessable enough never to clash. `name`: 1 to 80 characters, no control characters.
+- `id`: `[a-z0-9]{10,32}`, the server's, unguessable enough never to clash. `name`: 1 to 80
+  Unicode code points (`[...name].length`, never UTF-16 units), no control characters.
 - `url`: what the app opens; `https:`, or `http:` for `localhost`, `127.0.0.1` and `[::1]` only.
 - `start`: optional, on the same origin: opened in place of `url` until it worked once. It is a secret (it signs in as the
   person who installed). A launcher drops it from disk as soon as the window's top page reached the path of `url`; a start that
   did not get there keeps it. It is never put on a command line, in a shortcut, in a log or in an error.
+- A start that worked is remembered by its SHA-256 only. The same one coming again (a download opened a second time) is dropped:
+  the app opens at `url`, or its running window comes forward.
 - A launcher refuses a file that breaks a rule, in words, and opens nothing.
 
 ### The window (both systems)
@@ -45,12 +48,16 @@ Nothing is downloaded at run time from anywhere but the Pi. Nothing changes in P
   (off-screen places corrected). Starting an app that runs brings its window forward: one window per app.
 - Browser data of its own per app.
 - The top page stays on the origin of `url`. A link elsewhere (http, https, mailto) opens in the person's default browser or
-  mail program, requested once only: never by the app first. Any other scheme opens nothing. Frames inside the page are the
-  page's business.
+  mail program, requested once only: never by the app first. Any other scheme opens nothing. A new window (`target=_blank`,
+  `window.open`), also one on the app's own origin, opens in the default browser, and only after a person's click; without one
+  nothing opens. Frames inside the page are the page's business.
 - Page dialogs (alert, confirm, prompt), file pickers, downloads (to the Downloads folder), and microphone and camera
   prompts for the app's own origin work.
 - Reload (F5, Ctrl+R, Cmd+R) and zoom work. The page's process ended, or the Pi not reachable: a plain page of the
-  launcher's own says so with Try again; it tries again by itself every few seconds while not reachable.
+  launcher's own says so with Try again; it tries again by itself every few seconds while not reachable. A 502, 503 or 504 for the
+  top page is not reachable too: a proxy in front of a stopped Pi.
+- "Remove this app..." in the window's menu (Windows: the system menu; Mac: the app's menu) asks, then uninstalls it from this
+  computer. It says that the app's sign-in stays in the list on the Pi until it is removed there too.
 
 ### Windows
 
@@ -58,23 +65,30 @@ Everything is under `%LOCALAPPDATA%\Pi Apps`, for the user alone, no administrat
 
 ```text
 launcher\<first 16 hex of its SHA-256>\pi-app.exe
-apps\<id>\app.json  icon.ico  web\ (browser data)  window.json
+apps\<id>\app.json  icon.ico  web\ (browser data)  window.json  install.json
 ```
+
+`install.json` is the launcher's own: `{"v":1,"launcher":"<16 hex>","used":"<SHA-256 of a start that worked>"}`.
 
 Shortcuts: `<name>.lnk` on the Desktop (the known folder, it may be in OneDrive) and in the Start menu under `Pi Apps`,
 each `pi-app.exe --app <id>` with the app's icon and the AppUserModelID `badlogic.PiApps.<id>`. Characters a file name can't
-have become `-`; a name taken by another file or app gets ` (2)`; installing the same id again replaces its own.
+have become `-`; a name taken by another file or app gets ` (2)`; installing the same id again replaces its own. Its own are found by their
+AppUserModelID, so a renamed one is replaced and removed too. A reserved name gets a `-` (`CON-.lnk`), one too long for a path is
+cut.
 
 | Command | Does |
 | --- | --- |
 | `--app <id>` | opens the app |
 | `--install <folder> [--open]` | installs from a folder holding `app.json` and `icon.ico`, itself as the launcher; removes the folder's `app.json` once taken |
-| `--uninstall <id>` | closes its window, removes its shortcuts and folder; launchers no app uses go too |
+| `--uninstall <id>` | closes its window, removes its shortcuts and folder; launchers no app uses go too, but for one a taskbar pin of an installed app names. An id that is not there is `ok` with no shortcuts |
 | none, with a trailer | installs what the trailer carries, opens it; the installed launcher carries no trailer |
 | none, without | says in a message box what this program is |
 
 `--install` and `--uninstall` show no window; they write one line of JSON to standard output,
-`{"ok":true,"shortcuts":["…"]}` or `{"ok":false,"error":"…"}`, and exit 0 or 1.
+`{"ok":true,"shortcuts":["…"]}` or `{"ok":false,"error":"…"}`, and exit 0 or 1. The exe is a
+windowed program: start it directly with its output as a pipe and wait for its exit (from PowerShell pipe it, `& pi-app.exe
+--install <folder> | Out-String`, else PowerShell does not wait). `--open` does not keep that pipe open. An install over a running
+app closes its window and opens it again when anything changed.
 
 The trailer of a download: `<pi-app.exe><app.json bytes><icon.ico bytes><u32 json length><u32 ico length>PIAPP001`, little
 endian, the magic 8 ASCII bytes at the very end. The launcher checks both lengths against the file.
@@ -99,7 +113,9 @@ data. Both answer the same line of JSON as on Windows (`"app":"<path>"` in place
 
 The plugin adds the sign-in provider `desktop-app` (`SignInProviders`). A link is for one app and one person, used once: 1 hour
 for a connected computer, 24 hours for a download, only its secret's hash kept. Redeemed, it signs that browser in as the
-person, the identity's subject the app's id, its label `<name> (desktop app)`, and opens the app's address. So each app is a
+person, the identity's subject the app's id, its label `<name> (desktop app)`, and opens the app's address with
+`location.replace`, so Back does not return to the link. A used or expired link opened by a browser that is signed in as that
+app already goes on to the app's address as well: the first answer may have been lost on the way. So each app is a
 sign-in of its own in the person's list, and removing an app ends it. Someone a thing is shared with signs in as themself, with
 their own access and no more. Through a relay (Radius) such a sign-in does not count: the address is the Pi's own host name, and
 without one only this device's own computer can be installed to (the sheet says why).
