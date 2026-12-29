@@ -33,11 +33,13 @@ Nothing is downloaded at run time from anywhere but the Pi. Nothing changes in P
 ```
 
 - `id`: `[a-z0-9]{10,32}`, the server's, unguessable enough never to clash. `name`: 1 to 80
-  Unicode code points (`[...name].length`, never UTF-16 units), no control characters.
+  Unicode code points (`[...name].length`, never UTF-16 units), no control characters, no bidirectional
+  overrides, no space at either end. Emoji with joiners do occur.
 - `url`: what the app opens; `https:`, or `http:` for `localhost`, `127.0.0.1` and `[::1]` only.
 - `start`: optional, on the same origin: opened in place of `url` until it worked once. It is a secret (it signs in as the
-  person who installed). A launcher drops it from disk as soon as the window's top page reached the path of `url`; a start that
-  did not get there keeps it. It is never put on a command line, in a shortcut, in a log or in an error.
+  person who installed). A launcher drops it from disk as soon as a navigation of the top page to the path of `url` commits
+  (WebView2 `ContentLoading`, WebKit `didCommit`), not by the address later: Pi's page replaces that in place within moments. A
+  start that did not get there is kept. It is never put on a command line, in a shortcut, in a log or in an error.
 - A start that worked is remembered by its SHA-256 only. The same one coming again (a download opened a second time) is dropped:
   the app opens at `url`, or its running window comes forward.
 - A launcher refuses a file that breaks a rule, in words, and opens nothing.
@@ -109,10 +111,22 @@ beside its place, signs it ad hoc (`codesign --force --sign -`), and moves it th
 its own bundle, also under a changed name; another bundle of that name gives ` (2)`. `uninstall.sh <id>` quits and removes it with its
 data. Both answer the same line of JSON as on Windows (`"app":"<path>"` in place of `shortcuts`).
 
+### Both ways, both systems
+
+- The JSON line is the last non-empty line of standard output, UTF-8, at most 64 KB. `error` never quotes `app.json`.
+- The plugin runs an install on a connected computer without `--open`: a connection may have no desktop, and a window nobody sees
+  would be the running one. A download opens the app.
+- The plugin runs an uninstall from a fresh copy in a temporary folder, never from the installed launcher.
+- Files copied over a connection have no mode: `install.sh` sets 755 on `pi-app` and 600 on `start`. `start` holds the address
+  alone; readers trim it.
+- `Info.plist` comes from `launcher/macos/Info.plist.template`, the Mac launcher's; the plugin fills `{{id}}` and `{{name}}`.
+- `launcher/bin/SHA256SUMS` is `sha256sum`'s format; the server refuses a launcher that is not the one listed.
+
 ## Signing in
 
-The plugin adds the sign-in provider `desktop-app` (`SignInProviders`). A link is for one app and one person, used once: 1 hour
-for a connected computer, 24 hours for a download, only its secret's hash kept. Redeemed, it signs that browser in as the
+The plugin adds the sign-in provider `desktop-app` (`SignInProviders`). A link is for one app and one person, used once: 7 days
+for a connected computer (it lies there where the sign-in itself will, and the icon may first be opened days later), 24 hours for
+a download (a file is passed on easily), only its secret's hash kept. Redeemed, it signs that browser in as the
 person, the identity's subject the app's id, its label `<name> (desktop app)`, and opens the app's address with
 `location.replace`, so Back does not return to the link. A used or expired link opened by a browser that is signed in as that
 app already goes on to the app's address as well: the first answer may have been lost on the way. So each app is a
