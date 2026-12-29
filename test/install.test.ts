@@ -427,6 +427,20 @@ describe("when it fails", () => {
 		assert.deepEqual(await installed(folder, "windows"), []);
 	});
 
+	it("waits with Remove for an install that is under way, then takes off what it put there", async () => {
+		const { machine, folder } = await makeComputer(w, w.home, "Slow PC", "windows");
+		const { app } = await install(w.me, machine, "Slow");
+		await writeFile(join(folder, "hangs"), "");
+		const renewing = renew(app).catch(() => undefined);
+		await listed(w, w.me, (rows) => rows.some((row) => row.app === app && row.state === "installing"));
+		const removing = mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx));
+		await listed(w, w.me, (rows) => !rows.some((row) => row.app === app));
+		await rm(join(folder, "hangs"));
+		await renewing;
+		assert.deepEqual(await removing, { icon: "gone" });
+		assert.deepEqual(await installed(folder, "windows"), []);
+	});
+
 	it("removes an app whose computer stops answering at once: its sign-in ends before the computer is waited for", async () => {
 		const { machine, folder } = await makeComputer(w, w.home, "Stuck PC", "windows");
 		const { app } = await install(w.me, machine, "Stuck");
