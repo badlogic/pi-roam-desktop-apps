@@ -16,12 +16,15 @@ on:
       only:
         description: Run only this file of launcher/macos/test, such as removing
         type: string
+      os:
+        description: Run on this runner only, such as macos-26
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: launcher-macos-${{ github.ref }}
+  group: launcher-macos-${{ github.ref }}-${{ inputs.only }}-${{ inputs.os }}-${{ inputs.mutations }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["macos-15", "macos-26", "macos-15-intel"]' || '["macos-15"]') }}
+        os: ${{ fromJSON(inputs.os && format('["{0}"]', inputs.os) || github.ref == 'refs/heads/main' && '["macos-15", "macos-26", "macos-15-intel"]' || '["macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     env:

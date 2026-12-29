@@ -230,7 +230,7 @@ test("links to other places open once, in the browser, and only on a click", asy
 		<button id=d onclick="location.href='${other.origin}/scripted'">location</button>
 		<a id=e href="/own" target=_blank>Own page, new window</a>
 		<a id=f href="/redirects-out">Redirect</a>
-		<a id=g href="mailto:mario@example.com?subject=hi">Mail</a>
+		<a id=g href="mailto:someone@example.com?subject=hi">Mail</a>
 		<a id=h href="pitest://run?x=1">Another scheme</a>
 		<a id=i href="${other.origin}/with-download" download>Download from elsewhere</a>
 		<iframe id=frame src="${other.origin}/framed" width=300 height=60></iframe>`);
@@ -251,7 +251,7 @@ test("links to other places open once, in the browser, and only on a click", asy
 	screenshot("links");
 	await click(app.id, "#g");
 	await until("mail", () => existsSync(catcher), 20000);
-	assert.equal(readFileSync(catcher, "utf8"), "mailto:mario@example.com?subject=hi\n");
+	assert.equal(readFileSync(catcher, "utf8"), "mailto:someone@example.com?subject=hi\n");
 	await click(app.id, "#h");
 	await never("pitest opened", () => /pitest/.test(readFileSync(catcher, "utf8")), 2500);
 	// One click, many windows: one.

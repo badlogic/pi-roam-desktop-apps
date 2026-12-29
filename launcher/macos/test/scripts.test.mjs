@@ -112,7 +112,7 @@ test("what is not ours stays: an app, a file, a link of that name", async () => 
 });
 
 for (const name of [
-	`Mario's "Budget"`, "Bücher & Geld", "U\u0308ber", "家計簿", "🧮 Zahlen", "👨‍👩‍👧‍👦", "漢".repeat(80), "🧮".repeat(80), "é".repeat(80), "x".repeat(80), "CON", "nul", "Notes.", "a...",
+	`Anna's "Budget"`, "Bücher & Geld", "U\u0308ber", "家計簿", "🧮 Zahlen", "👨‍👩‍👧‍👦", "漢".repeat(80), "🧮".repeat(80), "é".repeat(80), "x".repeat(80), "CON", "nul", "Notes.", "a...",
 	"..", ".hidden", "a/b", "a:b", "back\\slash", "$(touch /tmp/pwned)`id`", "%s%n \\n", "-rf", "--open", "* ? [a]", "<b>&amp;</b>", "{{id}} {{name}}", "a.app", "שלום", "\u200b", "~", "$& $1",
 ])
 	test(`the name ${JSON.stringify(name.length > 40 ? `${name.slice(0, 4)}… (${[...name].length})` : name)}`, async () => {
