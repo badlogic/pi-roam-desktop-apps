@@ -223,6 +223,11 @@ describe("the Mac's files", () => {
 describe("a launcher's answer", () => {
 	it("is its last line", () => {
 		assert.deepEqual(answerOf('noise\r\n{"ok":true,"shortcuts":["C:\\\\x"]}\r\n\r\n'), { ok: true });
+		assert.deepEqual(
+			answerOf('{"ok":true,"app":null,"told":false}\n'),
+			{ ok: true },
+			"what else is said is no matter",
+		);
 		assert.deepEqual(answerOf('{"ok":true}\n{"ok":false,"error":"no"}'), { ok: false, error: "no" });
 	});
 

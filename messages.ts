@@ -123,7 +123,8 @@ const en = {
 
 	targetGone: "What this app showed was deleted, so there is nothing to sign in to.",
 	busy: "This app is being installed or removed right now. Try again in a moment.",
-	noSignIn: "Sign in again to download.",
+	noSignIn: "You are signed out. Sign in again.",
+	fromApp: "An app can't install apps or make new sign-ins. Open your Pi in a browser for that.",
 	unreachable: (computer: string) => `${computer} can't be reached. Is it on and connected?`,
 	notASystem: (computer: string) => `${computer} runs neither Windows nor macOS.`,
 	tooOld: (computer: string, version: string) => `${computer} runs macOS ${version}. Apps need macOS 14 or newer.`,
@@ -253,7 +254,9 @@ const de: typeof en = {
 
 	targetGone: "Was diese App zeigte, wurde gelöscht. Es gibt nichts mehr, wofür sie sich anmelden könnte.",
 	busy: "Diese App wird gerade installiert oder entfernt. Versuche es gleich noch einmal.",
-	noSignIn: "Melde dich neu an, um herunterzuladen.",
+	noSignIn: "Du bist abgemeldet. Melde dich neu an.",
+	fromApp:
+		"Eine App kann keine Apps installieren und keine neuen Anmeldungen machen. Öffne dafür deinen Pi im Browser.",
 	unreachable: (computer) => `${computer} ist nicht erreichbar. Ist der Computer an und verbunden?`,
 	notASystem: (computer) => `Auf ${computer} läuft weder Windows noch macOS.`,
 	tooOld: (computer, version) => `Auf ${computer} läuft macOS ${version}. Apps brauchen macOS 14 oder neuer.`,

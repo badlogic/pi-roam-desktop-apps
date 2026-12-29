@@ -3,4 +3,5 @@
 set -eu
 printf 'uninstall %s\n' "$*" >> "${PI_APPS_HOME:?}/commands.log"
 rm -rf "$PI_APPS_HOME/Pi Apps/$1"
-echo '{"ok":true}'
+[ "${2-}" = --known ] && told='' || told=',"told":false'
+echo "{\"ok\":true,\"app\":null$told}"

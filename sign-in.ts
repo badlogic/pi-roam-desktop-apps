@@ -7,6 +7,9 @@
 // - It is good only while its person has a sign-in from before it was made. So End sign-ins, which ends them all, ends
 //   every app that never started too, and signing out of one browser doesn't.
 //
+// An app's sign-in makes no other: it installs, renews and downloads no app (`checkMakes`) and links no device
+// (`linksDevices`). Whoever got hold of one would have a second that outlives its end.
+//
 // The way out is here too (`removed`): a launcher that removes an app opens that page in the app's own browser data, and
 // the app the page is signed in as ends. The sign-in alone says which: no page can end another app.
 
@@ -15,6 +18,7 @@ import {
 	type EpochMs,
 	epochNow,
 	epochPlus,
+	forbidden,
 	type PersonId,
 	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
@@ -56,9 +60,10 @@ export function appKey(text: unknown): { readonly app: AppId; readonly secret: s
 	return dot > 0 && APP_ID.test(app) ? { app: app as AppId, secret: text.slice(dot + 1) } : undefined;
 }
 
-/** The provider and its routes. */
-export const desktopAppProvider: SignInProvider = {
+/** The provider and its routes. `linksDevices` is newer than Pi Roam 1.12.0, whose type and server know nothing of it. */
+export const desktopAppProvider: SignInProvider & { readonly linksDevices: false } = {
 	name: DESKTOP_APP,
+	linksDevices: false,
 	title: messages.message("provider"),
 	routes: {
 		"GET /": async ({ nonce }) => ({
@@ -170,14 +175,29 @@ export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx): Pr
 	return false;
 }
 
-/** The app the request is signed in as, and its person. */
-async function signedInApp(ctx: Ctx): Promise<{ readonly app: AppId; readonly person: PersonId } | undefined> {
+/** The sign-in the call was made with: `null` for one that ended, `undefined` where the caller has none of their own. */
+async function callersSignIn(ctx: Ctx) {
 	// The server authenticated it (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as PiRoamPrincipal | undefined;
 	if (me?.kind !== "person" || me.signIn === undefined) return undefined;
 	for await (const { signIn, provider, subject } of signInsOf(me.person, ctx))
-		if (signIn === me.signIn && provider === DESKTOP_APP) return { app: subject as AppId, person: me.person };
-	return undefined;
+		if (signIn === me.signIn) return { person: me.person, provider, subject };
+	return null;
+}
+
+/** The app the request is signed in as, and its person. */
+async function signedInApp(ctx: Ctx): Promise<{ readonly app: AppId; readonly person: PersonId } | undefined> {
+	const own = await callersSignIn(ctx);
+	return own?.provider === DESKTOP_APP ? { app: own.subject as AppId, person: own.person } : undefined;
+}
+
+/** Refuses a call that makes a sign-in when it comes from an app's own, or from one that ended. */
+export async function checkMakes(ctx: Ctx): Promise<void> {
+	const own = await callersSignIn(ctx);
+	if (own === null) throw forbidden("desktop-apps: the sign-in ended", { message: messages.message("noSignIn") });
+	if (own?.provider === DESKTOP_APP) {
+		throw forbidden("desktop-apps: an app makes no sign-ins", { message: messages.message("fromApp") });
+	}
 }
 
 /** Whether the request comes from a browser signed in as `app`, for its person. */

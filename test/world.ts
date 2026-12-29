@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
+import { createHost, webSocketLink } from "@earendil-works/chord";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -26,6 +27,8 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, type PagePerson, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+// @ts-expect-error: it comes without types, and nothing of it is used but its headers.
+import { WebSocket } from "ws";
 import { ICON_SIZES } from "../icon-sizes.ts";
 import { type AppId, type AppRow, type Handed, type HandedApp, MyDesktopApps } from "../own.ts";
 
@@ -212,15 +215,37 @@ export function thisDevice(server: TestServer): Promise<MachineId> {
 	}, context);
 }
 
-/** Runs `work` as `who`'s page does, over a connection of its own to host name `host`. */
+/**
+ * Runs `work` over a connection of `who`'s own, as a page's: with a sign-in the Pi knows, which ends with it. (A test
+ * server's own connections name one that doesn't exist, as if it had ended.)
+ */
 export async function as<T>(
 	{ server }: Pick<World, "server">,
 	who: PiRoamPrincipal,
 	work: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	host?: string,
 ): Promise<T> {
-	const link = await server.client(who, context, host === undefined ? {} : { host });
-	return link.root(work, context);
+	if (who.kind !== "person") {
+		const link = await server.client(who, context, host === undefined ? {} : { host });
+		return link.root(work, context);
+	}
+	const { person, name } = who;
+	const signIns = <R>(call: (signIns: Reference<typeof SignIns>, ctx: Ctx) => Promise<R>) =>
+		server.host.root(async (ctx) => call(await ctx.get(SignIns, {}), ctx), context);
+	const { token, signIn } = await signIns((all, ctx) =>
+		all.issue({ person, name, provider: "test", subject: person, label: "a page", kind: "browser" }, ctx),
+	);
+	const headers = { authorization: `Bearer ${token}`, ...(host === undefined ? {} : { host }) };
+	const client = createHost<PiRoamPrincipal>({ onError: () => {} });
+	try {
+		const socket = new WebSocket(`ws://127.0.0.1:${server.port}/chord`, { headers });
+		client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
+		await client.load([], context);
+		return await client.root(work, context);
+	} finally {
+		await client.close(context);
+		await signIns((all, ctx) => all.revoke({ person, signIn }, ctx));
+	}
 }
 
 /** `who`'s apps, over a page's connection to `host` (the Pi's host name unless said). */
@@ -341,6 +366,13 @@ export async function signedIn(
 	);
 	return { kind: "person", person, name, signIn };
 }
+
+/** The token of a browser that `who` signs in now. */
+export const browserOf = ({ server }: Pick<World, "server">, { person, name }: PagePerson): Promise<string> =>
+	server.host.root(async (ctx) => {
+		const args = { person, name, provider: "test", subject: "x", label: "", kind: "browser" } as const;
+		return (await (await ctx.get(SignIns, {})).issue(args, ctx)).token;
+	}, context);
 
 /** Gives `who` `role` in `workspace`, or on `thing` there, as the owner. */
 export function giveRole(

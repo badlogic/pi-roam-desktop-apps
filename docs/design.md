@@ -140,7 +140,8 @@ One POSIX shell script, `launcher/macos/install.sh`, does the install on both wa
 (`install.sh <folder> [--open]`) holding `pi-app`, `Info.plist`, `app.icns`, `app.json` and optionally `start`, builds the bundle
 beside its place, signs it ad hoc (`codesign --force --sign -`), and moves it there in one step; the same id again replaces
 its own bundle, also under a changed name; another bundle of that name gives ` (2)`. `uninstall.sh <id>` quits and removes it with its
-data. Both answer the same line of JSON as on Windows (`"app":"<path>"` in place of `shortcuts`; `null` when there was nothing to remove).
+data. Both answer the same line of JSON as on Windows (`"app":"<path>"` in place of `shortcuts`; `null` when there was nothing to remove);
+`uninstall.sh` without an option adds `"told":true|false`, whether the Pi heard of it.
 
 The Terminal command's script is `launcher/macos/download.sh.template`: a line each for `{{install.sh}}`, `{{pi-app}}`,
 `{{Info.plist}}`, `{{app.icns}}`, `{{app.json}}` and `{{start}}`, which the server fills with the file's base64 (`start` empty for
@@ -186,6 +187,10 @@ browser does not, while another is left. The app's own earlier sign-in counts, s
 
 In a browser that is signed in already, as another person or as the same one without the app, a link does nothing, says so and stays good
 (409): it would take that sign-in's place without a word.
+
+An app's sign-in makes no other, so nothing outlives its end: the server refuses it an install, a New sign-in, a download and a
+Windows file, in words, and the provider says `linksDevices: false`, by which a Pi newer than 1.12.0 refuses it device links. Its list
+and Remove stay.
 
 Through a relay (Radius) such a sign-in does not count: the address is the Pi's own host name, and
 without one only this device's own computer can be installed to (the sheet says why).

@@ -9,6 +9,7 @@ import { after, afterEach, before, it } from "node:test";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { HandedOut } from "../own.ts";
 import {
+	browserOf,
 	HOST,
 	ICON,
 	makeComputer,
@@ -17,7 +18,6 @@ import {
 	pluginCopy,
 	refusedWith,
 	request,
-	signedIn,
 	startIn,
 	startOf,
 	sure,
@@ -120,10 +120,9 @@ it("a host name that changed is in all that is made from then on; one that is go
 	const handOut = (system: "macos" | "windows") =>
 		mine(w, w.me, (apps, ctx) => apps.download({ ...args, system }, ctx), local());
 	const [first, second, exe] = [await handOut("macos"), await handOut("macos"), await handOut("windows")];
-	const me = await signedIn(w, w.me);
 	const fetched = async (handed: HandedOut) => {
 		if (handed.kind === "windows") {
-			const token = w.server.token(me);
+			const token = await browserOf(w, w.me);
 			return request(w, `/x/badlogic.desktop-apps/windows/${handed.app}`, { token, host: local() });
 		}
 		return request(w, new URL(/'([^']+)'/.exec(handed.command)![1]!).pathname, { host: local() });

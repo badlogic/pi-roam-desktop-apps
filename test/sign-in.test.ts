@@ -20,14 +20,16 @@ import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { HandedOut } from "../own.ts";
-import { DESKTOP_APP, signInApp } from "../sign-in.ts";
+import { DESKTOP_APP, desktopAppProvider, signInApp } from "../sign-in.ts";
 import { AppsStore } from "../store.ts";
 import {
 	as,
+	browserOf,
 	giveRole,
 	HOST,
 	ICON,
 	listed,
+	makeComputer,
 	makeDocument,
 	mine,
 	mineSignedIn,
@@ -107,12 +109,7 @@ async function newPerson(name: string, role: "viewer" | "editor" | "none" = "vie
 	return made;
 }
 
-/** The token of a browser that `who` signs in now. */
-const browser = (who: PagePerson) =>
-	w.server.host.root(async (ctx) => {
-		const args = { person: who.person, name: who.name, provider: "test", subject: "x", label: "" };
-		return (await (await ctx.get(SignIns, {})).issue({ ...args, kind: "browser" }, ctx)).token;
-	}, context);
+const browser = (who: PiRoamPrincipal) => browserOf(w, who as PagePerson);
 
 /** The person's sign-ins now, and what ends them. */
 const signInsOf = ({ person }: PagePerson) =>
@@ -122,6 +119,92 @@ const signInsOf = ({ person }: PagePerson) =>
 	}, context);
 const endSignIns = ({ person }: PagePerson) =>
 	w.server.host.root(async (ctx) => (await ctx.get(SignIns, {})).revokeOf({ persons: [person] }, ctx), context);
+
+describe("an app's own sign-in makes no other", () => {
+	/** What the server knows the holder of `token` as. */
+	const holderOf = (token: string) =>
+		w.server.host.root(async (ctx) => {
+			const principal = await (await ctx.get(SignIns, {})).verify(token, ctx);
+			assert.ok(principal?.kind === "person" && principal.signIn !== undefined);
+			return principal;
+		}, context);
+
+	it("is refused an install, a new sign-in and a download, in words; its list and Remove stay", async () => {
+		const ann = await newPerson("Ann", "editor");
+		const { app, token } = await macApp(ann, "The app");
+		const as = await holderOf((await redeem(w, token)).token!);
+		const { machine, folder } = await makeComputer(w, w.home, "Ann's PC", "windows");
+		const args = { workspace: w.home, name: "Another", icon: ICON };
+		const count = (await signInsOf(ann)).length;
+		await mineSignedIn(w, as, async (apps, ctx) => {
+			await refusedWith(apps.install({ ...args, machine }, ctx), "fromApp");
+			await refusedWith(apps.renew({ app }, ctx), "fromApp");
+			await refusedWith(apps.download({ ...args, system: "windows" }, ctx), "fromApp");
+			await refusedWith(apps.download({ ...args, system: "macos" }, ctx), "fromApp");
+		});
+		assert.ok(!existsSync(join(folder, "commands.log")), "nothing ran on the computer");
+		assert.deepEqual(
+			(await listed(w, ann)).map((row) => row.app),
+			[app],
+		);
+		assert.equal((await signInsOf(ann)).length, count);
+		// The same person in a browser of theirs may.
+		const other = await mineSignedIn(w, await holderOf(await browser(ann)), (apps, ctx) =>
+			apps.download({ ...args, system: "macos" }, ctx),
+		);
+		assert.equal(other.kind, "macos");
+		await mineSignedIn(w, as, (apps, ctx) => apps.remove({ app: other.app }, ctx));
+		await mineSignedIn(w, as, (apps, ctx) => apps.remove({ app }, ctx));
+		assert.deepEqual(await listed(w, ann), []);
+	});
+
+	it("fetches no Windows file, which would hold one: not of another app, not of its own", async () => {
+		const ann = await newPerson("Ann");
+		const own = await download(await signedIn(w, ann), "windows", "Own");
+		assert.ok(own.kind === "windows");
+		const file = Buffer.from(await (await request(w, own.url)).arrayBuffer());
+		const start = /"start":"([^"]+)"/.exec(file.toString("latin1"))![1]!;
+		const app = (await redeem(w, startOf(start).token)).token!;
+		const other = await download(await signedIn(w, ann), "windows", "Other");
+		for (const each of [own.app, other.app]) {
+			const answer = await request(w, `/x/badlogic.desktop-apps/windows/${each}`, { token: app });
+			assert.equal(answer.status, 403);
+			assert.ok(!(await answer.text()).includes("PIAPP001"));
+		}
+		assert.ok(other.kind === "windows");
+		assert.equal((await request(w, other.url)).status, 200, "the browser it was made in still gets it");
+	});
+
+	it("nor does one that ended while its page is still open", async () => {
+		const ann = await newPerson("Ann");
+		const { app, token } = await macApp(ann, "Ended");
+		const as = await holderOf((await redeem(w, token)).token!);
+		await mine(w, ann, (apps, ctx) => apps.remove({ app }, ctx));
+		const args = { workspace: w.home, name: "Another", icon: ICON, system: "macos" as const };
+		await refusedWith(
+			mineSignedIn(w, as, (apps, ctx) => apps.download(args, ctx)),
+			"noSignIn",
+		);
+	});
+
+	it("says that its sign-ins link no device; a Pi that asks for that refuses one", async (t) => {
+		assert.equal(desktopAppProvider.linksDevices, false);
+		const ann = await newPerson("Ann");
+		const { token } = await macApp(ann, "Linking");
+		const as = await holderOf((await redeem(w, token)).token!);
+		const linked = w.server.host.root(
+			async (ctx) => (await ctx.get(MySignIns, {})).linkDevice({ origin: `https://${HOST}` }, ctx),
+			context,
+			{ principal: as },
+		);
+		const isLinked = await linked.then(
+			() => true,
+			() => false,
+		);
+		if (isLinked) t.skip("this Pi doesn't know linksDevices yet: 1.12.0 doesn't");
+		else await refusedWith(linked, "linkNotHere");
+	});
+});
 
 describe("an app that is removed on its computer", () => {
 	const removed = (token?: string) =>
@@ -160,7 +243,7 @@ describe("an app that is removed on its computer", () => {
 		const before = await signInsOf(ann);
 		const others = [
 			await browser(ann),
-			w.server.token(w.me),
+			await browser(w.me),
 			w.server.token({ kind: "server" }),
 			undefined,
 			"nonsense",
@@ -287,7 +370,7 @@ describe("a link", () => {
 		await signedIn(w, ann);
 		assert.match(await says(command), USED);
 		const path = `/x/badlogic.desktop-apps/windows/${file.app}`;
-		assert.equal((await request(w, path, { token: w.server.token(ann) })).status, 404);
+		assert.equal((await request(w, path, { token: await browser(ann) })).status, 404);
 		assert.equal((await redeem(w, link.token)).status, 403);
 		assert.equal((await redeem(w, (await macApp(ann, "New")).token)).status, 200, "what is made after it is good");
 	});
@@ -467,11 +550,11 @@ describe("the Windows download", () => {
 		const { app } = await download(ann, "windows", "Mine");
 		const path = `/x/badlogic.desktop-apps/windows/${app}`;
 		assert.equal((await file(path)).status, 401);
-		assert.equal((await file(path, w.server.token(mallory))).status, 404);
+		assert.equal((await file(path, await browser(mallory))).status, 404);
 		assert.equal((await file(path, w.server.token({ kind: "server" }))).status, 404);
-		assert.equal((await file("/x/badlogic.desktop-apps/windows/..%2f..%2fetc", w.server.token(ann))).status, 400);
-		assert.equal((await file(path, w.server.token(ann))).status, 200);
-		assert.equal((await file(`${path.slice(0, -1)}!`, w.server.token(ann))).status, 404);
+		assert.equal((await file("/x/badlogic.desktop-apps/windows/..%2f..%2fetc", await browser(ann))).status, 400);
+		assert.equal((await file(path, await browser(ann))).status, 200);
+		assert.equal((await file(`${path.slice(0, -1)}!`, await browser(ann))).status, 404);
 	});
 
 	it("needs a sign-in to hand out", async () => {
@@ -497,7 +580,7 @@ describe("the Windows download", () => {
 		const { app } = await download(await signedIn(w, ann), "windows", "Twice");
 		const path = `/x/badlogic.desktop-apps/windows/${app}`;
 		const start = async () => {
-			const answer = await file(path, w.server.token(ann));
+			const answer = await file(path, await browser(ann));
 			return startOf(carried(Buffer.from(await answer.arrayBuffer())).app.start!).token;
 		};
 		const first = await start();
@@ -594,7 +677,7 @@ describe("the Mac's command", () => {
 	it("is not a way to a Windows app's secret", async () => {
 		const ann = await newPerson("Ann");
 		const { app } = await download(await signedIn(w, ann), "windows", "x");
-		const answer = await request(w, `/x/badlogic.desktop-apps/windows/${app}`, { token: w.server.token(ann) });
+		const answer = await request(w, `/x/badlogic.desktop-apps/windows/${app}`, { token: await browser(ann) });
 		const { token } = startOf(carried(Buffer.from(await answer.arrayBuffer())).app.start!);
 		assert.match(await says(`/x/badlogic.desktop-apps/mac/${token}`), USED);
 		assert.equal((await redeem(w, token)).status, 200);
