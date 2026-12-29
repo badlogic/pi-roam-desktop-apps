@@ -207,7 +207,9 @@ uploaded unless the widget sends it somewhere.
 - **Save:** every download of the page (a widget's `pi.download`, which Pi asks about first) opens the system's Save dialog with the
   suggested name, in the folder used last by this app (at first Downloads). Choosing the file that was opened, and saying yes to the
   system's "replace?", saves over it. Cancel cancels. A save that fails (disk full, no right) says so and leaves no half file; a
-  replaced file stays whole until the new one is complete.
+  replaced file stays whole until the new one is complete. On a Mac the new file grows in the system's own folder for replacing
+  files, on the same disk as the chosen one, and moves over it once whole: nothing shows beside it meanwhile. Only a disk without such a
+  folder (some network disks) gets a hidden one beside the file.
 - **Not offered:** writing to a file without a dialog each time, reading a folder without being asked, running programs. That
   would need permissions of its own.
 

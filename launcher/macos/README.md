@@ -72,4 +72,6 @@ the same file on the same runner image; the workflow warns when the file there i
 - The app notes where its bundle is, with the bundle's number on the disk: macOS finds a file by its number also after a move and in
   the Trash, whose list an app may not read. What is left of an app is cleared only when its disk is here, the number is gone from it, nothing
   is at the old path, and neither macOS nor Spotlight knows another copy. `pi-app --installed` says for each what it kept and why.
+- WebKit opens no dropped file by itself (tried with the launcher letting it): the launcher's own refusal is a second lock no test can
+  see alone.
 - `--tell-removed` runs as an app without a Dock icon, not as a mere background program: WebKit loads no page in one of those.

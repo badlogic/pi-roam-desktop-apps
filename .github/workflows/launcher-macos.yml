@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       only:
-        description: Run only this file of launcher/macos/test, such as removing
+        description: Run only this file of launcher/macos/test, such as removing; with mutations, only the rules whose name has these words
         type: string
       os:
         description: Run on this runner only, such as macos-26
@@ -104,6 +104,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node launcher/macos/test/mutations.mjs
+      - run: node launcher/macos/test/mutations.mjs ${WORDS:+"$WORDS"}
         env:
+          WORDS: ${{ inputs.only }}
           SHARD: ${{ matrix.shard }}/3

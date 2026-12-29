@@ -250,7 +250,8 @@ test("the sweep touches nothing it does not know", async () => {
 	// It can't be asked by its id: macOS finds no app of it any more.
 	process.kill(pids(running.id)[0], "SIGTERM");
 	await until("ended", () => pids(running.id).length === 0 && !pi.isUp());
-	await sweep(by);
+	// uninstall.sh would refuse these too: the sweep does not even ask it.
+	assert.doesNotMatch(await sweep(by), /left of (Not an id|UPPERCASEID|short|a{33}):/);
 	await until("swept", () => leftovers(running.id).length === 0);
 	for (const name of Object.keys(mine)) rmSync(join(root, name), { recursive: true });
 	assert.ok(statSync(third.path).isDirectory());

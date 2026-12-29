@@ -51,7 +51,6 @@ const all = [
 	["uninstall leaves WebKit's folders", "uninstall.sh", '"$library/WebKit/$bundle"', '"$library/WebKit/none"', w, "an uninstall while it runs"],
 	["uninstall takes any id", "uninstall.sh", "'' | *[!a-z0-9]*) fail", "never) fail", s, "uninstall: only its own"],
 	["the folder is not remembered", downloads, "\t\t\tSelf.folder = chosen.deletingLastPathComponent()\n", "", f, "each download asks"],
-	["a file dropped beside opens in the window", page, "if !target.isMainFrame || origin == app.origin { return .allow }", "if !target.isMainFrame || origin == app.origin || url.isFileURL { return .allow }", f, "a drop nobody takes"],
 	["folders can't be chosen", dialogs, "panel.canChooseDirectories = parameters.allowsDirectories", "panel.canChooseDirectories = false", f, "several files, a folder"],
 	["one file only", dialogs, "panel.allowsMultipleSelection = parameters.allowsMultipleSelection", "panel.allowsMultipleSelection = false", f, "several files, a folder"],
 	["the menu does not tell the Pi", app, "farewell = Farewell(app) { [weak self] why in self?.uninstall(app, told: why == nil) }", "uninstall(app, told: true)", d, "asks once, tells the Pi"],
