@@ -339,6 +339,105 @@ describe("on a phone", () => {
 	});
 });
 
+describe("a computer that goes away after the list was read", () => {
+	for (const [name, language, viewport, colorScheme, words] of [
+		["phone-dark", "en-US", PHONE, "dark", "Away PC can't be reached right now. It has to be on and connected"],
+		["german-desktop-light", "de-AT", DESKTOP, "light", "Away PC ist gerade nicht erreichbar"],
+	] as const)
+		it(`is said to be away and turns grey, then comes back by itself: ${name}`, async () => {
+			const b = await opened(viewport, { colorScheme });
+			const userAgent = await b.evaluate<string>("navigator.userAgent");
+			await b.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language });
+			const pc = await makeComputer(w, w.home, "Away PC", "windows");
+			const other = await makeComputer(w, w.home, "Other PC", "windows");
+			const phone = await makeComputer(w, w.home, "A phone", "linux");
+			await openSheet(b, `/at/w/${w.home}`);
+			for (const { folder } of [pc, phone]) await writeFile(join(folder, "gone"), "radius: refused (unreachable)");
+			const row = (of: { machine: string }) => `[data-desktop-apps-computer="${of.machine}"]`;
+			const isOff = (of: { machine: string }) =>
+				`document.querySelector('${row(of)}').matches(":disabled, [aria-disabled=true], :has(:disabled)")`;
+			assert.equal(await b.evaluate(isOff(pc)), false);
+			await b.click(row(pc));
+			await b.wait(says(words));
+			await b.wait(isOff(pc));
+			await b.wait(`document.querySelector('${row(pc)}').innerText.includes("Offline")`);
+			assert.equal(await b.evaluate(says("radius")), false, "no word of the connection");
+			assert.equal(await b.evaluate(isOff(other)), false);
+			assert.equal(await b.evaluate(`document.querySelector('${row(phone)}') === null`), true);
+			assert.equal(
+				await b.evaluate(`(() => {
+					const said = [...document.querySelectorAll("[data-desktop-apps-sheet] *")].findLast((e) => e.innerText?.includes(${JSON.stringify(words)}));
+					const { top, bottom } = said.getBoundingClientRect();
+					return top >= 0 && bottom <= innerHeight;
+				})()`),
+				true,
+				"in sight of who pressed",
+			);
+			await shot(w, `away-${name}`);
+			await rm(join(pc.folder, "gone"));
+			await b.wait(`!(${isOff(pc)})`);
+			await b.settled(row(pc));
+			await b.click(row(pc));
+			await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		});
+});
+
+describe("a session with things in it, on a phone", () => {
+	it("shows each as a row of its own, the session chosen and nothing cut; a press chooses, and long ones open", async () => {
+		const b = await opened(PHONE);
+		const session = await w.server.host.root(async (ctx) => {
+			const args = { workspace: w.home, name: "Plan the garden for next spring, all of it", input: {}, by: BY };
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+		}, context);
+		const names = ["Beds", "A calendar of what is sown when", "Seeds", "Water", "Costs"];
+		const things: string[] = [];
+		for (const name of names) things.push(await makeDocument(w, session, name));
+		await openSheet(b, `/at/w/${session}`);
+		await b.wait(shown("[data-desktop-apps-choices]"));
+		const choices = () =>
+			b.evaluate<string[]>(
+				'[...document.querySelectorAll("[data-desktop-apps-choice]")].map((row) => row.dataset.desktopAppsChoice)',
+			);
+		assert.equal((await choices()).length, 3);
+		assert.equal((await choices())[0], "", "the session first, as nothing else was chosen");
+		await b.wait(says("3 more"));
+		await shot(w, "choices-phone-light");
+		await b.click("[data-desktop-apps-more]");
+		await b.wait('document.querySelector("[data-desktop-apps-more]") === null');
+		assert.deepEqual((await choices()).toSorted(), ["", ...things].toSorted());
+		const last = `[data-desktop-apps-choice="${(await choices()).at(-1)}"]`;
+		const name = names[things.indexOf((await choices()).at(-1)!)];
+		await b.click(last);
+		await b.wait(`document.querySelector("[data-desktop-apps-name]").value === ${JSON.stringify(name)}`);
+		assert.equal(
+			await b.evaluate(`document.querySelector('${last}') !== null`),
+			true,
+			"what was chosen stays in sight",
+		);
+		await shot(w, "choices-all-phone-light");
+	});
+
+	it("starts with the one in view, right after the session; without things there is nothing to choose", async () => {
+		const b = await opened(PHONE, { colorScheme: "dark" });
+		const session = await w.server.host.root(async (ctx) => {
+			const args = { workspace: w.home, name: "Errands", input: {}, by: BY };
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+		}, context);
+		await openSheet(b, `/at/w/${session}`);
+		assert.equal(await b.evaluate('document.querySelector("[data-desktop-apps-choices]") === null'), true);
+		const things: string[] = [];
+		for (const name of ["One", "Two", "Three", "Four", "Five"]) things.push(await makeDocument(w, session, name));
+		const inView = things.at(-1)!;
+		await openSheet(b, `/at/w/${session}/-/~thing/${inView}?app=pi.coding.app`);
+		await b.wait('document.querySelector("[data-desktop-apps-name]")?.value === "Five"');
+		const rows = await b.evaluate<string[]>(
+			'[...document.querySelectorAll("[data-desktop-apps-choice]")].map((row) => row.dataset.desktopAppsChoice)',
+		);
+		assert.deepEqual(rows.slice(0, 2), ["", inView]);
+		await shot(w, "choices-in-view-phone-dark");
+	});
+});
+
 describe("the command menu", () => {
 	it("has Install as app for what the page shows", async () => {
 		const b = await opened(DESKTOP);

@@ -6,6 +6,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	ActionRow,
 	ChoiceRow,
 	ComputerIcon,
 	ErrorLine,
@@ -21,6 +22,7 @@ import {
 	useLocate,
 	useMessages,
 	useNames,
+	useNarrowViewport,
 	useRegistry,
 	useThings,
 	ValueRow,
@@ -76,6 +78,9 @@ function What({ apps, asked, close }: { readonly apps: HeldApps; readonly asked:
 	const located = useLocate(asked.target);
 	const inside = useThings(asked.target.workspace, HERE);
 	const pages = useRegistry(ThingPages);
+	const narrow = useNarrowViewport();
+	// Here, as a pick draws the form anew.
+	const [isWhole, setWhole] = useState(false);
 	const { target } = asked;
 	const choices = useMemo((): readonly Choice[] => {
 		if (located.kind !== "ready" || !("kind" in located.row) || !("name" in located.row)) return [];
@@ -105,20 +110,85 @@ function What({ apps, asked, close }: { readonly apps: HeldApps; readonly asked:
 	const chosen = choices.find((choice) => (choice.target.thing ?? "") === picked) ?? choices[0];
 	if (chosen === undefined || isWaiting) return null;
 	const what =
-		choices.length < 2 ? null : (
-			<PickRow
-				data={{ "data-desktop-apps-what": chosen.target.thing ?? "" }}
-				label={t("what")}
-				onPick={setPicked}
-				options={choices.map(({ target, name }) => ({
-					value: target.thing ?? "",
-					label: target.thing === undefined ? t("wholePlace", name) : name,
-				}))}
-				presentation="dropdown"
-				value={chosen.target.thing ?? ""}
+		choices.length < 2 ? null : narrow ? (
+			<Choices
+				choices={choices}
+				chosen={chosen}
+				first={asked.inView}
+				isWhole={isWhole}
+				pick={setPicked}
+				showAll={() => setWhole(true)}
 			/>
+		) : (
+			<RowList>
+				<PickRow
+					data={{ "data-desktop-apps-what": chosen.target.thing ?? "" }}
+					label={t("what")}
+					onPick={setPicked}
+					options={choices.map(({ target, name }) => ({
+						value: target.thing ?? "",
+						label: target.thing === undefined ? t("wholePlace", name) : name,
+					}))}
+					presentation="dropdown"
+					value={chosen.target.thing ?? ""}
+				/>
+			</RowList>
 		);
 	return <Form apps={apps} choice={chosen} close={close} key={chosen.target.thing ?? ""} what={what} />;
+}
+
+/** How many choices a phone shows at once. */
+const SHOWN = 4;
+
+/** The choices as rows, each with its whole width: on a phone a picker's one line is cut and passes for a caption. */
+function Choices({
+	choices,
+	chosen,
+	first,
+	pick,
+	isWhole,
+	showAll,
+}: {
+	readonly choices: readonly Choice[];
+	readonly chosen: Choice;
+	/** The thing in view, which comes right after the session. */
+	readonly first: string | undefined;
+	readonly pick: (thing: string) => void;
+	/** Whether all show, however many. */
+	readonly isWhole: boolean;
+	readonly showAll: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const iconOf = useKindIcon();
+	const rank = ({ target }: Choice) => (target.thing === undefined ? 0 : target.thing === first ? 1 : 2);
+	const sorted = choices.toSorted((a, b) => rank(a) - rank(b));
+	const shown = isWhole || sorted.length <= SHOWN ? sorted : sorted.slice(0, SHOWN - 1);
+	return (
+		<section className={styles.places} data-desktop-apps-choices="">
+			<RowHeading>{t("whatToInstall")}</RowHeading>
+			<RowList>
+				{shown.map(({ target, name, kind }) => (
+					<ChoiceRow
+						Icon={iconOf(kind as never)}
+						current={target.thing === chosen.target.thing}
+						data={{ "data-desktop-apps-choice": target.thing ?? "" }}
+						description={target.thing === undefined ? t("wholeSession") : undefined}
+						key={target.thing ?? ""}
+						name={name}
+						onChoose={() => pick(target.thing ?? "")}
+					/>
+				))}
+				{shown.length === sorted.length ? null : (
+					<ActionRow
+						data={{ "data-desktop-apps-more": "" }}
+						label={t("moreChoices", sorted.length - shown.length)}
+						onChoose={showAll}
+						plain
+					/>
+				)}
+			</RowList>
+		</section>
+	);
 }
 
 const HERE = { from: "here" } as const;
@@ -149,6 +219,7 @@ function Form({
 	const [going, setGoing] = useState<Where>();
 	const [handed, setHanded] = useState<{ readonly where: Where; readonly handed: HandedApp }>();
 	const [asks, setAsks] = useState<{ readonly where: Where; readonly asks: Asks }>();
+	const [failures, setFailures] = useState(0);
 	const { workspace, thing } = choice.target;
 	const go = async (where: Where, knowing?: string) => {
 		setGoing(where);
@@ -166,7 +237,12 @@ function Form({
 			return apps.plain.download({ ...app, system }, ctx);
 		});
 		setGoing(undefined);
-		if (result.kind !== "done") return;
+		if (result.kind !== "done") {
+			// Back to the computers, asked again: the one that failed may be gone.
+			setAsks(undefined);
+			setFailures((count) => count + 1);
+			return;
+		}
 		const { value } = result;
 		setAsks(value.kind === "asks" ? { where, asks: value } : undefined);
 		if (value.kind !== "asks") setHanded({ where, handed: value });
@@ -224,7 +300,7 @@ function Form({
 	const isNamed = cleanName(name) !== "";
 	return (
 		<>
-			{what === null ? null : <RowList>{what}</RowList>}
+			{what}
 			<div className={styles.head}>
 				<IconPreview Icon={iconOf(choice.kind as never)} choice={icon} name={name} onChoice={change} />
 				<Field.Root className={styles.name}>
@@ -245,6 +321,7 @@ function Form({
 			<Places
 				apps={apps}
 				disabled={!isNamed || action.pending}
+				failures={failures}
 				go={(where) => void go(where)}
 				going={going}
 				workspace={workspace}
@@ -270,17 +347,20 @@ function Places({
 	apps,
 	workspace,
 	disabled,
+	failures,
 	going,
 	go,
 }: {
 	readonly apps: HeldApps;
 	readonly workspace: WorkspaceId;
 	readonly disabled: boolean;
+	/** How many installs failed here. */
+	readonly failures: number;
 	readonly going: Where | undefined;
 	readonly go: (where: Where) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { computers, isLooking } = useComputers(apps, workspace);
+	const { computers, isLooking } = useComputers(apps, workspace, failures);
 	const reaching = useAction(apps);
 	const [others, setOthers] = useState<boolean>();
 	const { reach } = apps.plain;

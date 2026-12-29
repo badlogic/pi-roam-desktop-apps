@@ -19,6 +19,9 @@ const en = {
 	settings: "Desktop apps",
 
 	what: "What",
+	whatToInstall: "What becomes an app",
+	wholeSession: "The whole session",
+	moreChoices: (count: number) => `${count} more`,
 	wholePlace: (name: string) => `${name}, all of it`,
 	name: "Name",
 	icon: "Icon",
@@ -117,7 +120,6 @@ const en = {
 	noName: "Give the app a name.",
 	peopleOnly: "Only people install apps.",
 	noSuchApp: "This app was removed.",
-	noAnswer: "The computer stopped answering.",
 	tooMany: (count: number) => `You have ${count} apps, which is as many as one person can have. Remove one first.`,
 	neverOpened: "This app was never opened in time. Remove it and install it again.",
 
@@ -125,7 +127,8 @@ const en = {
 	busy: "This app is being installed or removed right now. Try again in a moment.",
 	noSignIn: "You are signed out. Sign in again.",
 	fromApp: "An app can't install apps or make new sign-ins. Open your Pi in a browser for that.",
-	unreachable: (computer: string) => `${computer} can't be reached. Is it on and connected?`,
+	unreachable: (computer: string) =>
+		`${computer} can't be reached right now. It has to be on and connected to your Pi. Then try again.`,
 	notASystem: (computer: string) => `${computer} runs neither Windows nor macOS.`,
 	tooOld: (computer: string, version: string) => `${computer} runs macOS ${version}. Apps need macOS 14 or newer.`,
 	unsure: (computer: string) =>
@@ -149,6 +152,9 @@ const de: typeof en = {
 	settings: "Desktop-Apps",
 
 	what: "Was",
+	whatToInstall: "Was zur App wird",
+	wholeSession: "Die ganze Sitzung",
+	moreChoices: (count) => `${count} weitere`,
 	wholePlace: (name) => `${name}, alles davon`,
 	name: "Name",
 	icon: "Symbol",
@@ -248,7 +254,6 @@ const de: typeof en = {
 	noName: "Gib der App einen Namen.",
 	peopleOnly: "Nur Menschen installieren Apps.",
 	noSuchApp: "Diese App wurde entfernt.",
-	noAnswer: "Der Computer antwortet nicht mehr.",
 	tooMany: (count) => `Du hast ${count} Apps, mehr kann eine Person nicht haben. Entferne zuerst eine.`,
 	neverOpened: "Diese App wurde nie rechtzeitig geöffnet. Entferne sie und installiere sie neu.",
 
@@ -257,7 +262,8 @@ const de: typeof en = {
 	noSignIn: "Du bist abgemeldet. Melde dich neu an.",
 	fromApp:
 		"Eine App kann keine Apps installieren und keine neuen Anmeldungen machen. Öffne dafür deinen Pi im Browser.",
-	unreachable: (computer) => `${computer} ist nicht erreichbar. Ist der Computer an und verbunden?`,
+	unreachable: (computer) =>
+		`${computer} ist gerade nicht erreichbar. Der Computer muss an und mit deinem Pi verbunden sein. Versuche es dann noch einmal.`,
 	notASystem: (computer) => `Auf ${computer} läuft weder Windows noch macOS.`,
 	tooOld: (computer, version) => `Auf ${computer} läuft macOS ${version}. Apps brauchen macOS 14 oder neuer.`,
 	unsure: (computer) =>

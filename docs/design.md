@@ -29,6 +29,8 @@ A person has at most 100 apps, of both ways together: each keeps an icon in the 
 them. A download nobody fetched goes after a day. One that was fetched and never opened stays in the list and loses its icon once its
 link ran out; it can only be removed and installed again.
 
+A computer known to run neither Windows nor macOS is not listed, also while it is off; one that was never on since is, as offline.
+
 ### Who else is on the computer
 
 An app keeps its start, later its browser's sign-in, in the person's own folder on the computer. Whoever may use that computer through
@@ -50,7 +52,11 @@ that works as that user.
 ### A computer that stops answering
 
 Every step on a computer has a deadline: a question 20 s, a file 2 min, a launcher 3 min, tidying 10 s. A launcher that ran into it
-leaves the app as unsure in the list. What an install that was cut off left is removed by the next one after an hour, by that computer's own
+leaves the app as unsure in the list.
+A connection that can't be made, at whatever step, is no reason a person can read: the sheet says that the computer can't be reached
+now, has to be on and connected, and to try again. Radius's and SSH's own words tell it (`computers.ts`, `NO_CONNECTION`); after any
+other failure the computer is asked something small, and silence is the same answer. A connection made once stands as made after the
+computer went, so whether one is on is always asked. After a failure the sheet asks all of them again, and one that is off every 10 s. What an install that was cut off left is removed by the next one after an hour, by that computer's own
 clock: the age is counted from the folder the install just made.
 
 ## The contract

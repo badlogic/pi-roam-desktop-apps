@@ -1,8 +1,9 @@
 // The computers' connections. On the one that plays Windows, `C:` is its folder and `\` parts a path, as the plugin
 // under test writes them. Files in its folder make a connection fail: `offline` (it can't be reached), `cut` (it ends
-// when a launcher runs), `full` (no file can be written), `hangs` (nothing is answered while it is there).
+// when a launcher runs), `full` (no file can be written), `hangs` (nothing is answered while it is there),
+// `gone` (it went away after the connection was made: every step says what is in the file), `nosh` (a phone: no /bin/sh).
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
@@ -33,6 +34,8 @@ export default defineFacet((host) => {
 	});
 });
 
+const failure = (code: string, message: string) => Object.assign(new Error(message), { code });
+
 async function computer(plays: string, home: string) {
 	const isWindows = plays === "windows";
 	const bin = join(home, "bin");
@@ -49,12 +52,20 @@ async function computer(plays: string, home: string) {
 		get(target, key) {
 			const member = Reflect.get(target, key, target);
 			if (typeof member !== "function") return member;
+			const gone = join(home, "gone");
+			if (existsSync(gone))
+				return async () => ({ ok: false, error: failure("unknown", readFileSync(gone, "utf8")) });
 			const answering = async () => {
 				while (existsSync(join(home, "hangs"))) await new Promise((resolve) => setTimeout(resolve, 10));
 			};
 			if (key === "exec") {
 				return async (command: readonly string[], options: object, context: never) => {
 					await answering();
+					if (existsSync(join(home, "nosh"))) return { ok: false, error: failure("spawn_error", "No such file") };
+					if (existsSync(join(home, "leaves")) && command.some((part) => /\.(exe|sh)$/.test(part))) {
+						await writeFile(gone, readFileSync(join(home, "leaves")));
+						return { ok: false, error: failure("unknown", readFileSync(gone, "utf8")) };
+					}
 					const [program, ...rest] = command.map(here) as string[];
 					const isLauncher = /\.(exe|sh)$/.test(program!) || rest.some((arg) => arg.endsWith(".sh"));
 					if (isLauncher && existsSync(join(home, "cut"))) {
