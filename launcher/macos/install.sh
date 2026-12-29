@@ -80,16 +80,17 @@ done
 
 apps="$HOME/Applications/Pi Apps"
 data="$HOME/Library/Application Support/Pi Apps"
-mkdir -p "$apps" "$data" || fail "The folders for the app could not be made."
-
 # One install or uninstall at a time: two could take the same name. shlock takes over the lock of a dead process.
+# An uninstall of the last app takes the folders away: each try makes them again.
+mkdir -p "$apps" "$data" || fail "The folders for the app could not be made."
 tries=0
-until shlock -f "$data/.lock" -p $$; do
+until mkdir -p "$data" && shlock -f "$data/.lock" -p $$; do
 	tries=$((tries + 1))
 	if [ "$tries" -ge 600 ]; then fail "Another install is still running."; fi
 	sleep 0.1
 done
 lock=$data/.lock
+mkdir -p "$apps" || fail "The folders for the app could not be made."
 
 # What an install that was killed left.
 rm -rf "$apps"/.new-??????

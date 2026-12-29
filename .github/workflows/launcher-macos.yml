@@ -45,8 +45,9 @@ jobs:
       - name: The app on the screen
         timeout-minutes: 18
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node --test --test-reporter=spec --test-timeout=150000 test/window.test.mjs
+        run: node --test --test-reporter=spec test/window.test.mjs
       - name: What Gatekeeper says
+        timeout-minutes: 3
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p "$SHOTS"

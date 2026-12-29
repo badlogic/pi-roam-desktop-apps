@@ -106,21 +106,29 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	// MARK: - Quitting
 
-	/// Ends the app at once: no question may keep an uninstall waiting.
-	private func end() {
-		page?.stopDownloads()
+	/// Ends the app without a question: none may keep an uninstall waiting.
+	private func end() { leave { exit(0) } }
+
+	/// Closes the page as a browser closes a tab, then calls `done`.
+	///
+	/// WebKit's own processes write what a page saved (localStorage) up to half a second later, and end with the app: one
+	/// that quit at once would lose it.
+	private func leave(_ done: @escaping @MainActor () -> Void) {
+		window?.orderOut(nil)
+		page?.close()
 		UserDefaults.standard.synchronize()
-		exit(0)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { MainActor.assumeIsolated { done() } }
 	}
 
 	func windowShouldClose(_ sender: NSWindow) -> Bool { mayEnd() }
 
 	func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 		// The window closed: it asked already.
-		window?.isVisible != true || mayEnd() ? .terminateNow : .terminateCancel
+		guard page != nil else { return .terminateNow }
+		if window?.isVisible == true || window?.isMiniaturized == true, !mayEnd() { return .terminateCancel }
+		leave { NSApp.reply(toApplicationShouldTerminate: true) }
+		return .terminateLater
 	}
-
-	func applicationWillTerminate(_ notification: Notification) { page?.stopDownloads() }
 
 	/// Whether the app may end: a download that still runs would be lost, so the person says.
 	private func mayEnd() -> Bool {

@@ -18,9 +18,12 @@ json() { printf '%s' "$1" | tr '\001-\037\177' ' ' | sed 's/[\\"]/\\&/g'; }
 
 leave() {
 	if [ -n "$work" ]; then rm -rf "$work"; fi
-	if [ -n "$lock" ]; then rm -f "$lock"; fi
-	# Folders the last app leaves empty.
-	rmdir "${apps:-/nowhere}" "${data:-/nowhere}" 2>/dev/null
+	# Folders the last app leaves empty; the first while no install can be making its app there.
+	if [ -n "$lock" ]; then
+		rmdir "$apps" 2>/dev/null
+		rm -f "$lock"
+		rmdir "$data" 2>/dev/null
+	fi
 }
 trap leave EXIT
 trap 'exit 1' HUP INT TERM
@@ -69,7 +72,7 @@ mine=$data/$id
 
 mkdir -p "$data" || fail "The folder of the apps can't be written to."
 tries=0
-until shlock -f "$data/.lock" -p $$; do
+until mkdir -p "$data" && shlock -f "$data/.lock" -p $$; do
 	tries=$((tries + 1))
 	if [ "$tries" -ge 600 ]; then fail "An install is still running."; fi
 	sleep 0.1

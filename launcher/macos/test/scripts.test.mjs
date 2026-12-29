@@ -281,7 +281,7 @@ test("many at once: every app gets a name, one app one bundle", async () => {
 	(await Promise.all([1, 2, 3, 4, 5].map((n) => install(folder({ id, name: `Name ${n}` }), { home })))).forEach(good);
 	assert.equal(bundles(home).filter((b) => b.startsWith("Name")).length, 1);
 	const mixed = await Promise.all([install(folder({ id, name: "Mixed" }), { home }), uninstall(id, { home }), install(folder({ id, name: "Mixed" }), { home }), uninstall(id, { home })]);
-	assert.ok(mixed.every((done) => done.json.ok));
+	mixed.forEach((done) => assert.equal(done.json.ok, true, done.stdout));
 	assert.ok(bundles(home).filter((b) => b === "Mixed.app").length <= 1);
 	assert.ok(bundles(home).every((b) => !b.startsWith(".new")));
 	for (const each of [...ids, id]) assert.equal((await uninstall(each, { home })).json.ok, true);

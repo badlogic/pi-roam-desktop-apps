@@ -22,6 +22,7 @@ final class Page: NSObject, WKNavigationDelegate {
 	/// What Try again opens.
 	private var again: URL?
 	private var timer: Timer?
+	private var closing = false
 	/// When the person last clicked or pressed a key in the app, until a link of the page used it.
 	private var gesture: TimeInterval?
 
@@ -73,6 +74,15 @@ final class Page: NSObject, WKNavigationDelegate {
 
 	func load() { load(start ?? app.url) }
 
+	/// The app quits: an empty page takes the place of this one, which is told so (`pagehide`) and stops.
+	func close() {
+		closing = true
+		timer?.invalidate()
+		dialogs.cancel()
+		downloads.stop()
+		web.loadHTMLString("", baseURL: nil)
+	}
+
 	private func load(_ url: URL) {
 		timer?.invalidate()
 		committed = false
@@ -105,6 +115,7 @@ final class Page: NSObject, WKNavigationDelegate {
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }
 
 	private func failed(_ error: any Error) {
+		if closing { return }
 		let error = error as NSError
 		// Not failures: a load another one replaced, and one the launcher itself refused or made a download.
 		if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
@@ -121,6 +132,7 @@ final class Page: NSObject, WKNavigationDelegate {
 	}
 
 	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+		if closing { return }
 		say("The page stopped", "Its process ended. What was not saved in it is lost.", again: web.url)
 	}
 
@@ -153,6 +165,7 @@ final class Page: NSObject, WKNavigationDelegate {
 
 	private func policy(_ action: WKNavigationAction) -> WKNavigationActionPolicy {
 		guard let url = action.request.url else { return .cancel }
+		if closing { return .allow }
 		let origin = Origin(url)
 		// A link with `download`. One to another site is a link like any other: browsers open it too.
 		if action.shouldPerformDownload, origin == app.origin || ["blob", "data"].contains(url.scheme ?? "") {
@@ -203,7 +216,6 @@ final class Page: NSObject, WKNavigationDelegate {
 	// MARK: - Downloads
 
 	var isDownloading: Bool { downloads.isRunning }
-	func stopDownloads() { downloads.stop() }
 
 	func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
 		downloads.take(download)

@@ -7,11 +7,20 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test as nodeTest } from "node:test";
 import { bundleId, dataOf, folder, frame, install, key, launcher, macos, never, newId, pids, quit, screenshot, sh, temp, tool, ui, uninstall, until } from "./lib.mjs";
 import { startPi } from "./pi.mjs";
 import { downloadScript, icon, infoPlist } from "./plugin.mjs";
 
+const test = (name, body) =>
+	nodeTest(name, { timeout: 180000 }, async (t) => {
+		try {
+			await body(t);
+		} catch (error) {
+			screenshot("failed");
+			throw error;
+		}
+	});
 const pi = await startPi();
 const other = await startPi({ host: "127.0.0.1" });
 const made = [];
@@ -66,8 +75,13 @@ before(() => {
 	mailBefore = tool("default", "mailto");
 	console.log("mailto was", mailBefore, "now", tool("default", app, "mailto"), "https", tool("default", "https"));
 });
+// A test that failed leaves nothing for the next one.
+afterEach(async () => {
+	for (const id of made.splice(0)) if (existsSync(dataOf(id)) || pids(id).length) await uninstall(id);
+	Object.assign(pi, { status: 0, startPage: undefined, replaces: true, open: true });
+	await until("the page went", () => !pi.isUp());
+});
 after(async () => {
-	for (const id of made) await uninstall(id);
 	if (mailBefore && mailBefore !== "none") tool("default", mailBefore, "mailto");
 	sh("pkill", "-f", "Catcher.app");
 	await pi.stop();
@@ -82,6 +96,7 @@ const leftovers = (id) =>
 // ---- starting
 
 test("the first start signs in, and the start address is gone once the app's address was reached", async () => {
+	pi.open = false;
 	const secret = "firstsecret123456";
 	const app = await start({ name: "Budget – Überblick", start: pi.start(secret), open: false });
 	assert.ok(existsSync(app.start));
@@ -102,9 +117,10 @@ test("the first start signs in, and the start address is gone once the app's add
 });
 
 test("signed in and remembered after a restart, also when it was killed right after the sign-in", async () => {
+	pi.open = false;
 	for (const end of ["quit", "TERM", "KILL"]) {
 		const app = await start({ start: pi.start(`restart${end}`) });
-		await pi.page(`localStorage.setItem("kept", "${end}")`);
+		await pi.page(`localStorage.setItem("kept", "${end}"); addEventListener("pagehide", () => localStorage.setItem("hidden", "yes"))`);
 		if (end === "quit") await quit(app.id);
 		else process.kill(pids(app.id)[0], `SIG${end}`);
 		await until("ended", () => pids(app.id).length === 0 && !pi.isUp());
@@ -112,9 +128,9 @@ test("signed in and remembered after a restart, also when it was killed right af
 		open(app);
 		try {
 			await until("the page, signed in", () => pi.isUp(), 8000);
-			const kept = await pi.page('return localStorage.getItem("kept")');
+			const kept = await pi.page('return localStorage.getItem("kept") + "," + localStorage.getItem("hidden")');
 			console.log(`after ${end}: cookie kept, localStorage ${kept}`);
-			if (end !== "KILL") assert.equal(kept, end);
+			if (end !== "KILL") assert.equal(kept, `${end},yes`, "also what the page saved as it went");
 		} catch (error) {
 			console.log(`after ${end}:`, pi.requests.slice(from));
 			throw error;
@@ -126,6 +142,7 @@ test("signed in and remembered after a restart, also when it was killed right af
 });
 
 test("two apps do not share a sign-in", async () => {
+	pi.open = false;
 	const a = await start({ name: "One", start: pi.start("shareone") });
 	await quit(a.id);
 	await until("gone", () => !pi.isUp());
@@ -199,7 +216,6 @@ test("not reachable at the first start: says so, tries by itself, and signs in t
 });
 
 test("a second start brings the window forward, and there is one process", async () => {
-	pi.open = true;
 	const app = await start();
 	const [pid] = pids(app.id);
 	const from = pi.requests.length;
@@ -244,6 +260,7 @@ test("an app.json that breaks a rule opens nothing and says why", async () => {
 	await uninstall(app.id);
 	// A start address of another site.
 	const second = await start({ open: false });
+	mkdirSync(dataOf(second.id), { recursive: true });
 	writeFileSync(second.start, `${other.origin}/#SECRET`);
 	open(second);
 	assert.match(await until("the alert", () => ui(second.id, "get value of static texts of window 1")), /another origin/);
