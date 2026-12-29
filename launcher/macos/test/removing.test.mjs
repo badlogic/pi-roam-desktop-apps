@@ -1,7 +1,7 @@
 // Removing an app (docs/design.md, "Removing"): from its menu, by uninstall.sh, and what is cleared of apps that went by
 // way of the Trash.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -116,13 +116,18 @@ const used = async (name) => {
 	assert.ok(existsSync(webData(app.id)));
 	return app;
 };
-/** Starts an app, which sweeps, and gives it time to. */
+/** Starts an app, which sweeps, and waits until that is done; gives what it says of each. */
 const sweep = async (by) => {
-	open(by);
+	const run = spawn(join(by.path, "Contents/MacOS/pi-app"), { stdio: ["ignore", "ignore", "pipe"] });
+	let text = "";
+	run.stderr.on("data", (part) => (text += part));
+	const started = Date.now();
 	await until("the page", () => pi.isUp());
-	await never("time to sweep", () => false, 3000);
+	await until("the sweep's end", () => /The sweep is done/.test(text), 30000);
+	console.log(`swept in ${Date.now() - started} ms: ${text.split("\n").filter((line) => line.startsWith("What is left")).join("; ")}`);
 	await quit(by.id);
 	await until("gone", () => !pi.isUp());
+	return text;
 };
 
 test("what is left of an app goes once it left the Trash, not before", async () => {
@@ -241,7 +246,6 @@ test("the sweep touches nothing it does not know", async () => {
 	process.kill(pids(running.id)[0], "SIGTERM");
 	await until("gone", () => !pi.isUp());
 	await sweep(by);
-	console.log("a sweep says:", sh(join(by.path, "Contents/MacOS/pi-app"), "--installed").out);
 	await until("swept", () => leftovers(running.id).length === 0);
 	for (const name of Object.keys(mine)) rmSync(join(root, name), { recursive: true });
 	assert.ok(statSync(third.path).isDirectory());

@@ -132,6 +132,7 @@ enum Sweep {
 			if isKnownElsewhere(AppFile.bundlePrefix + id) { note("kept, there is another copy"); continue }
 			note(uninstall([id, "--left"]) ? "cleared, unless it runs" : "could not be cleared")
 		}
+		fputs("The sweep is done.\n", stderr)
 	}
 
 	private static func isID(_ name: String) -> Bool {
