@@ -41,8 +41,9 @@ beforeEach(async () => {
 	w = await world(plugin);
 });
 afterEach(async () => {
-	assert.deepEqual(w.server.errors, []);
+	const { errors } = w.server;
 	await w.close();
+	assert.deepEqual(errors, []);
 });
 after(() => rm(plugin, { recursive: true, force: true }));
 

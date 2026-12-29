@@ -1,0 +1,74 @@
+# Desktop apps
+
+Turns a widget, a board, a document, a session or a whole place of your Pi into an app on a Windows PC or a Mac: an icon
+on the desktop, a window with that one thing in it and nothing of Pi around it, its own place in the taskbar or the Dock.
+It is still your Pi: what changes there changes in the app.
+
+## Install
+
+Into a running Pi (Pi Roam 1.12 or newer): **Add plugin** on the Plugins page with this repository's address, or from a
+terminal on the Pi's machine:
+
+```sh
+pi-roam plugin install https://github.com/badlogic/pi-roam-desktop-apps
+```
+
+## Make an app
+
+1. Open what should become an app and press **Install as app** in the title bar. It is in the ⋯ menu of a row in the
+   sidebar too, and in the command menu. In a session you choose: the session itself, or one of the things in it.
+2. Give it a name and an icon: the thing's own symbol, the name's first letter, an emoji or a picture of yours.
+3. Choose the computer:
+   - **Your computers** are the Windows PCs and Macs connected to this Pi that you may use. A press installs the app there.
+   - **Another computer:** for Windows you download one file and open it on the PC; for a Mac you copy one command into
+     its Terminal.
+
+On Windows the app is on the desktop and in the Start menu under **Pi Apps**, on a Mac in **Applications** in your home
+folder under **Pi Apps**. Neither needs an administrator.
+
+**Windows may warn of the download**, because it isn't signed: *Windows protected your PC*. Press **More info**, then
+**Run anyway**. An app put on a connected computer brings no such question.
+
+## It signs in as you
+
+An app signs in by itself at its first start, as the person who installed it, once. So don't pass the downloaded file or
+the command on: whoever opens it first is you. Unopened, a download is good for 24 hours, an app on a connected computer
+for 7 days.
+
+Every app is a sign-in of its own: you see it among your sign-ins, and ending it there ends the app alone. Someone you
+share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
+
+**Your settings → Desktop apps** lists your apps. There you
+
+- **Remove** one: it signs out at once and is taken off its computer when that is connected. From any other computer you
+  remove it in the app window's own menu.
+- give one that is signed out a **New sign-in**, the way it came: on the connected computer, or by a new download.
+
+## What it needs
+
+- **A host name for other computers.** An app opens the Pi at its own address (**Global settings → Public address**). A Pi
+  reached only through Radius has none that an app can use; then apps can be installed on the Pi's own computer alone, and
+  the sheet says so.
+- Windows 10 or 11 with the WebView2 runtime (Windows 11 has it), or macOS 14 or newer.
+- For a connected computer the right to use it (**Use**) where the thing is.
+
+## Good to know
+
+- Links to other places and things stay in the window; a line on top leads back. Links to the web open in your browser.
+- What was deleted, moved elsewhere or is no longer shared with you says so in its window. The app of a deleted thing is
+  signed out within the hour and stays in the list until you remove it.
+- An app shows one thing where it was when you installed it. After you moved it to another place, install it again.
+- Agents can't install, remove or see apps.
+- The plugin changes nothing in Pi itself. Nothing is downloaded from anywhere but your Pi.
+
+## Developing
+
+```sh
+npm install --ignore-scripts
+npm run check
+npm test                       # needs Chrome or Chromium (CHROMIUM_BIN names one)
+npm run test:rules             # breaks the rules one by one and sees their tests fail (some minutes)
+```
+
+`DESKTOP_APPS_SHOTS=<folder> npm test` leaves pictures of every screen there. `scripts/real.md` installs a widget on a real
+computer. `docs/design.md` says how the plugin and its launchers (`launcher/`) fit together.

@@ -1,0 +1,10 @@
+# Changelog
+
+## [0.1.0]
+
+### Added
+
+- **Install as app** for a widget, a board, a document, a session, any other thing or a whole place: a name, an icon, and
+  a Windows PC or a Mac, connected to the Pi or not.
+- The window an app opens: its one thing, nothing of Pi around it.
+- **Desktop apps** in your settings: your apps, a new sign-in for one that is signed out, and Remove.

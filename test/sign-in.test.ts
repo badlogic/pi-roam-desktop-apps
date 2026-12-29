@@ -20,7 +20,8 @@ import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { Handed } from "../own.ts";
-import { DESKTOP_APP } from "../sign-in.ts";
+import { DESKTOP_APP, signInApp } from "../sign-in.ts";
+import { AppsStore } from "../store.ts";
 import {
 	as,
 	giveRole,
@@ -49,9 +50,10 @@ before(async () => {
 	w = await world(plugin);
 });
 after(async () => {
-	assert.deepEqual(w.server.errors, []);
+	const { errors } = w.server;
 	await w.close();
 	await rm(plugin, { recursive: true, force: true });
+	assert.deepEqual(errors, []);
 });
 
 const DAY = 24 * 60 * 60_000;
@@ -196,11 +198,30 @@ describe("a link", () => {
 		assert.deepEqual(await redeem(w, used.token, token), { status: 403 });
 	});
 
+	it("leaves no sign-in when Remove comes between the link and its sign-in", async () => {
+		const ann = await newPerson("Ann");
+		const { app, token } = await macApp(ann, "Between");
+		await w.server.host.root(async (ctx) => {
+			const row = await (await ctx.get(AppsStore, {})).redeem({ app, secret: token.split(".")[1]! }, ctx);
+			await mine(w, ann, (apps, ctx) => apps.remove({ app }, ctx));
+			assert.equal(await signInApp(row!, ctx), undefined);
+			const left = await (await ctx.get(SignIns, {})).rows.ofIdentity.page(
+				{ provider: DESKTOP_APP, subject: app },
+				9,
+				ctx,
+			);
+			assert.deepEqual(left.items, []);
+		}, context);
+	});
+
 	it("leaves no sign-in when Remove and the first start meet", async () => {
 		const ann = await newPerson("Ann");
-		for (let round = 0; round < 15; round++) {
+		for (let round = 0; round < 40; round++) {
 			const { app, token } = await macApp(ann, `Race ${round}`);
-			const [answer] = await Promise.all([redeem(w, token), mine(w, ann, (apps, ctx) => apps.remove({ app }, ctx))]);
+			const starting = redeem(w, token);
+			for (let turn = 0; turn < round; turn++) await new Promise((resolve) => setImmediate(resolve));
+			await mineSignedIn(w, ann, (apps, ctx) => apps.remove({ app }, ctx));
+			const answer = await starting;
 			if (answer.token !== undefined) assert.equal(await whoIs(w, answer.token), null, `round ${round}`);
 		}
 	});
@@ -210,7 +231,6 @@ describe("a link", () => {
 		const { app, token } = await macApp(ann, "Ann's");
 		await as(w, w.me, async (ctx) => (await ctx.get(AllPeople, {})).removePerson({ person: ann.person }, ctx));
 		assert.equal((await redeem(w, token)).status, 403);
-		const { AppsStore } = await import("../store.ts");
 		const left = () => w.server.host.root(async (ctx) => (await ctx.get(AppsStore, {})).one({ app }, ctx), context);
 		while ((await left()) !== null) await new Promise((resolve) => setTimeout(resolve, 10));
 	});
@@ -420,7 +440,6 @@ describe("secrets", () => {
 		written.mock.restore();
 		assert.ok(!said.join("\n").includes(secret));
 		assert.ok(!JSON.stringify(await listed(w, ann)).includes(secret));
-		const { AppsStore } = await import("../store.ts");
 		const stored = await w.server.host.root(async (ctx) => (await ctx.get(AppsStore, {})).one({ app }, ctx), context);
 		assert.deepEqual(
 			Object.keys(stored!).filter((key) => /hash|secret|start/.test(key)),

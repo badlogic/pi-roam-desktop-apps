@@ -36,9 +36,10 @@ before(async () => {
 	w = await world(plugin);
 });
 after(async () => {
-	assert.deepEqual(w.server.errors, []);
+	const { errors } = w.server;
 	await w.close();
 	await rm(plugin, { recursive: true, force: true });
+	assert.deepEqual(errors, []);
 });
 
 /** Installs `name` for `who` on `machine`: document `thing`, or the project itself. */
@@ -179,6 +180,11 @@ describe("on a Mac", () => {
 		assert.equal((await at("app.icns")).slice(0, 4), "icns");
 		assert.equal(await at("pi-app"), "stand-in Mac launcher\n");
 		assert.deepEqual(await readdir(join(folder, "Library/Caches/badlogic.desktop-apps")), []);
+		assert.equal(
+			await readFile(join(folder, "modes.log"), "utf8"),
+			"drwx------\n",
+			"nobody else could read the start",
+		);
 		assert.ok(!(await everything(folder)).includes(startOf(start).token.split(".")[1]!));
 		assert.equal((await redeem(w, startOf(start).token)).status, 200);
 		assert.deepEqual(await mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx)), { icon: "gone" });

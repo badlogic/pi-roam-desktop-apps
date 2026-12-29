@@ -284,6 +284,30 @@ describe("on a phone", () => {
 	});
 });
 
+describe("the command menu", () => {
+	it("has Install as app for what the page shows", async () => {
+		const b = await opened(DESKTOP);
+		const thing = await makeDocument(w, w.home, "Budget");
+		await w.page.open(`/at/w/${w.home}/t/${thing}`);
+		await b.wait(shown("[data-desktop-apps-install]"));
+		for (const type of ["keyDown", "keyUp"])
+			await b.call("Input.dispatchKeyEvent", {
+				type,
+				modifiers: 2,
+				key: "k",
+				code: "KeyK",
+				windowsVirtualKeyCode: 75,
+			});
+		await b.wait(`document.activeElement?.tagName === "INPUT"`);
+		await b.call("Input.insertText", { text: "install as" });
+		const option = `[...document.querySelectorAll("[role=option]")].find((each) => each.textContent.includes("Install as app"))`;
+		await b.wait(`${option} !== undefined`);
+		await b.enter();
+		await b.wait(READY);
+		assert.equal(await nameOf(b), "Budget");
+	});
+});
+
 describe("inside a session", () => {
 	it("offers the session and what is in it, the one in view first", async () => {
 		const b = await opened(DESKTOP);
@@ -333,5 +357,29 @@ describe("the list", () => {
 		await b.wait(shown(`[data-desktop-apps-state="stateWaiting"]`));
 		await b.settled("[data-desktop-apps-handed]");
 		await shot(w, "apps-renewed-phone-dark");
+	});
+});
+
+describe("in German", () => {
+	it("speaks it in the sheet, the bar, the list, the window and the pages of nobody signed in", async () => {
+		const b = await opened(DESKTOP);
+		const userAgent = await b.evaluate<string>("navigator.userAgent");
+		await b.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: "de-AT" });
+		const pc = await makeComputer(w, w.home, "Büro-PC", "windows");
+		const thing = await makeDocument(w, w.home, "Haushalt");
+		await openSheet(b, `/at/w/${w.home}/t/${thing}`);
+		await b.wait(says("Als App installieren"));
+		await b.wait(says("Ein anderer Computer"));
+		await shot(w, "sheet-german-desktop-light");
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(says("Auf Büro-PC installiert"));
+		await shot(w, "installed-german-desktop-light");
+		await w.page.open(`/at/w/${w.home}/t/00000000-0000-7000-8000-000000000000?app=badlogic.desktop-apps.window`);
+		await b.wait(says("Das gibt es hier nicht mehr"));
+		await w.page.open("/_pi-roam/sign-in/desktop-app/#none.none");
+		await b.wait(says("Die Anmeldung dieser App wurde schon benutzt"));
+		await b.evaluate("localStorage.clear()");
+		await w.page.open(`/at/w/${w.home}?app=badlogic.desktop-apps.window`);
+		await b.wait(says("Diese App ist abgemeldet"));
 	});
 });

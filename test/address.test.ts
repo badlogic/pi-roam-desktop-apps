@@ -37,9 +37,10 @@ before(async () => {
 	process.env.PI_APPS_HOME = folder;
 });
 afterEach(async () => {
-	assert.deepEqual(w.server.errors, []);
+	const { errors } = w.server;
 	await w.close();
 	await rm(join(folder, "Pi Apps"), { recursive: true, force: true });
+	assert.deepEqual(errors, []);
 });
 after(async () => {
 	process.env.PATH = path;

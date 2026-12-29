@@ -65,7 +65,7 @@ export const desktopAppProvider: SignInProvider = {
 			if (key === undefined) return REFUSED;
 			const store = await ctx.get(AppsStore, {});
 			const app = await store.redeem(key, ctx);
-			const token = app === null ? undefined : await signIn(app, ctx);
+			const token = app === null ? undefined : await signInApp(app, ctx);
 			if (app !== null && token !== undefined) return opens(app, token);
 			const own = await store.one({ app: key.app }, ctx);
 			return own !== null && (await isSignedInAs(own, ctx)) ? opens(own) : REFUSED;
@@ -85,7 +85,7 @@ function opens(app: StoredApp, token?: string): HttpResponse {
 }
 
 /** Signs in the person of `app` as the app; `undefined` when they, the app or its target went meanwhile. */
-async function signIn(app: StoredApp, ctx: Ctx): Promise<string | undefined> {
+export async function signInApp(app: StoredApp, ctx: Ctx): Promise<string | undefined> {
 	const { person } = app;
 	const named = await (await ctx.get(People, {})).named({ person }, ctx);
 	if (named === null || !(await mayRead(await ctx.get(Things, {}), person, targetOf(app), ctx))) return undefined;

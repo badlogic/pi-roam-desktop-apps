@@ -49,6 +49,7 @@ export function HandedOver({
 					<Button
 						className={styles.again}
 						data-desktop-apps-again=""
+						hierarchy="secondary"
 						iconStart={<DownloadIcon />}
 						onClick={again}
 						pending={pending}

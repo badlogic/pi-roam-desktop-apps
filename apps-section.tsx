@@ -120,6 +120,7 @@ function App({
 								aria-label={t("newSignInOf", name)}
 								data-desktop-apps-renew={app}
 								density="compact"
+								hierarchy="secondary"
 								onClick={() => void renew()}
 								pending={action.pending}
 							>

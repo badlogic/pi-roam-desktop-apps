@@ -3,6 +3,7 @@
 set -eu
 home=${PI_APPS_HOME:?}
 printf '%s\n' "$*" >> "$home/commands.log"
+ls -ld "$1" | cut -c 1-10 >> "$home/modes.log"
 if [ "$(cat "$home/behaves" 2>/dev/null)" = refuses ]; then
 	echo '{"ok":false,"error":"There is no room left."}'
 	exit 1

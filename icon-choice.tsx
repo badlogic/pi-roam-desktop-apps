@@ -140,7 +140,7 @@ export function IconControls({
 			) : null}
 			{choice.kind === "picture" ? (
 				<>
-					<Button iconStart={<ImageIcon />} onClick={() => file.current?.click()}>
+					<Button hierarchy="secondary" iconStart={<ImageIcon />} onClick={() => file.current?.click()}>
 						{t("choosePicture")}
 					</Button>
 					<input
