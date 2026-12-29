@@ -6,6 +6,7 @@ import {
 	type Ctx,
 	contribute,
 	type FacetHost,
+	NO_TIME,
 	type PersonId,
 	type PiRoamPrincipal,
 	reportError,
@@ -42,8 +43,8 @@ export function serveCleanup(host: FacetHost<PiRoamPrincipal>, everyMs = EVERY_M
 }
 
 /**
- * Ends the apps whose place or thing was deleted, notes the computers that are no longer connected, and drops the
- * downloads nobody fetched while they could be.
+ * Ends the apps whose place or thing was deleted, notes the computers that are no longer connected, drops the downloads
+ * nobody fetched while they could be, and the icons of those that were fetched and never opened in time.
  */
 export async function lookAround(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const store = await ctx.get(AppsStore, {});
@@ -56,16 +57,22 @@ export async function lookAround(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		return known;
 	};
 	const gone: AppId[] = [];
+	const bare: AppId[] = [];
 	const machines = new Set<string>();
 	const places = new Map<WorkspaceId, AppId[]>();
 	let after: string | undefined;
 	do {
 		const page = await store.apps.all.page({}, 200, ctx, after === undefined ? {} : { after });
 		for (const { app, person, workspace, thing, machine, gone: isGone, ...row } of page.items) {
-			if (row.state === "download" && !row.fetched && row.createdAt < Date.now() - LINK_MS.download) {
+			// Handed out longer ago than anything of it is good: again since, it waits once more.
+			const handedAt = Math.max(row.createdAt, row.handedAt);
+			const isPast = row.state === "download" && handedAt < Date.now() - LINK_MS.download;
+			if (isPast && !row.fetched) {
 				await store.remove({ app, person }, ctx);
 				continue;
 			}
+			const isLate = row.linkUntil !== NO_TIME && row.linkUntil < Date.now();
+			if (isPast && isLate && !row.opened && !row.bare) bare.push(app);
 			if (machine !== "" && !(await isThere(machine))) machines.add(machine);
 			if (isGone) continue;
 			if (thing !== "" && !(await isThere(thing))) gone.push(app);
@@ -77,6 +84,7 @@ export async function lookAround(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const standing = await things.archivedOf({ workspaces: [...places.keys()] }, ctx);
 	for (const { workspace } of standing) places.delete(workspace);
 	gone.push(...[...places.values()].flat());
+	if (bare.length > 0) await store.bare({ apps: bare }, ctx);
 	if (gone.length > 0) await store.gone({ apps: gone }, ctx);
 	for (const app of gone) await flow.revokeIdentity({ provider: DESKTOP_APP, subject: app }, ctx);
 	if (machines.size > 0) await store.disconnected({ machines: [...machines] }, ctx);

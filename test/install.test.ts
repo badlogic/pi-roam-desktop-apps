@@ -5,26 +5,33 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { after, before, describe, it, type TestContext } from "node:test";
+import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { person } from "@earendil-works/pi-roam/v1/testing";
-import type { AppId, AppRow, Handed } from "../own.ts";
+import { type AppId, type AppRow, type HandedApp, MyDesktopApps } from "../own.ts";
 import {
 	as,
+	BY,
 	giveRole,
 	HOST,
 	ICON,
 	listed,
 	makeComputer,
 	makeDocument,
+	makeHome,
 	mine,
 	pluginCopy,
 	redeem,
 	refusedWith,
+	signedIn,
 	startOf,
+	sure,
 	thisDevice,
 	type World,
+	whoIs,
 	world,
 } from "./world.ts";
 
@@ -43,14 +50,14 @@ after(async () => {
 });
 
 /** Installs `name` for `who` on `machine`: document `thing`, or the project itself. */
-function install(who: PiRoamPrincipal, machine: MachineId, name: string, thing?: string): Promise<Handed> {
-	return mine(w, who, (apps, ctx) =>
-		apps.install(
-			{ workspace: w.home, ...(thing === undefined ? {} : { thing: thing as never }), name, icon: ICON, machine },
-			ctx,
-		),
-	);
+function install(who: PiRoamPrincipal, machine: MachineId, name: string, thing?: string): Promise<HandedApp> {
+	const args = { workspace: w.home, ...(thing && { thing: thing as never }), name, icon: ICON, machine };
+	return sure((knowing) => mine(w, who, (apps, ctx) => apps.install({ ...args, ...(knowing && { knowing }) }, ctx)));
 }
+
+/** A new sign-in for `app` of the owner's. */
+const renew = (app: AppId) =>
+	sure((knowing) => mine(w, w.me, (apps, ctx) => apps.renew({ app, ...(knowing && { knowing }) }, ctx)));
 
 /** What the stand-in launcher installed in `folder`: each app's files by its id. */
 async function installed(folder: string, system: "windows" | "macos") {
@@ -101,6 +108,7 @@ describe("on a Windows PC", () => {
 		const { machine, folder } = await makeComputer(w, w.home, "List PC", "windows");
 		const ann = await person(w.server, { name: "Ann", in: [w.home], role: "editor" }, context);
 		const bob = await person(w.server, { name: "Bob", in: [w.home], role: "editor" }, context);
+		await signedIn(w, ann);
 		const { app } = await install(ann, machine, "Home");
 		const [row] = await listed(w, ann, (rows) => rows[0]?.state === "installed");
 		const week = 7 * 24 * 60 * 60_000;
@@ -157,7 +165,7 @@ describe("on a Windows PC", () => {
 		const { machine, folder } = await makeComputer(w, w.home, "Again PC", "windows");
 		const { app } = await install(w.me, machine, "Again");
 		const first = startOf((await appJsonOf(folder, app)).start!);
-		assert.equal((await mine(w, w.me, (apps, ctx) => apps.renew({ app }, ctx))).kind, "installed");
+		assert.equal((await renew(app)).kind, "installed");
 		assert.deepEqual(await installed(folder, "windows"), [app], "the same app, not one more");
 		const second = startOf((await appJsonOf(folder, app)).start!);
 		assert.equal((await redeem(w, first.token)).status, 403, "the first start is replaced");
@@ -199,7 +207,10 @@ describe("on a Mac", () => {
 
 describe("what a computer runs", () => {
 	const look = (machine: MachineId, who: PiRoamPrincipal = w.me) =>
-		mine(w, who, (apps, ctx) => apps.computer({ workspace: w.home, machine }, ctx));
+		mine(w, who, async (apps, ctx) => {
+			const { system, online } = await apps.computer({ workspace: w.home, machine }, ctx);
+			return { system, online };
+		});
 
 	it("is looked at, and remembered for when it is off", async () => {
 		const pc = await makeComputer(w, w.home, "Look PC", "windows");
@@ -312,8 +323,9 @@ describe("bad input", () => {
 		const icon = noisy();
 		const bytes = icon.reduce((sum, { length }) => sum + length, 0);
 		assert.ok(bytes > 750_000 && bytes <= 900_000, String(bytes));
-		const handed = await mine(w, w.me, (apps, ctx) =>
-			apps.install({ workspace: w.home, name: "Photo", icon, machine }, ctx),
+		const args = { workspace: w.home, name: "Photo", icon, machine };
+		const handed = await sure((knowing) =>
+			mine(w, w.me, (apps, ctx) => apps.install({ ...args, ...(knowing && { knowing }) }, ctx)),
 		);
 		assert.equal(handed.kind, "installed");
 	});
@@ -363,20 +375,139 @@ describe("when it fails", () => {
 		const [row] = await leftOf("Cut PC");
 		assert.equal(row!.state, "unsure");
 		await rm(join(folder, "cut"));
-		await mine(w, w.me, (apps, ctx) => apps.renew({ app: row!.app }, ctx));
+		await renew(row!.app);
 		assert.deepEqual(await installed(folder, "windows"), [row!.app]);
 		assert.equal((await leftOf("Cut PC"))[0]!.state, "installed");
 	});
 
-	it("does one thing to an app at a time", async () => {
+	it("does one thing to an app at a time; Remove waits for it, so nothing is put back", async () => {
 		const { machine, folder } = await makeComputer(w, w.home, "Busy PC", "windows");
 		const { app } = await install(w.me, machine, "Busy");
-		const done = await mine(w, w.me, (apps, ctx) =>
-			Promise.allSettled([apps.renew({ app }, ctx), apps.renew({ app }, ctx), apps.remove({ app }, ctx)]),
+		const asked = await mine(w, w.me, (apps, ctx) => apps.renew({ app }, ctx));
+		const knowing = asked.kind === "asks" ? asked.users.key : "";
+		const [first, second, removed] = await mine(w, w.me, (apps, ctx) =>
+			Promise.allSettled([
+				apps.renew({ app, knowing }, ctx),
+				apps.renew({ app, knowing }, ctx),
+				apps.remove({ app }, ctx),
+			]),
 		);
-		assert.deepEqual(done.map(({ status }) => status).sort(), ["fulfilled", "rejected", "rejected"]);
-		assert.deepEqual(await installed(folder, "windows"), [app]);
+		assert.ok(second!.status === "rejected");
+		assert.match(JSON.stringify(second!.reason), /"busy"/);
+		assert.ok(first!.status === "fulfilled" || first!.status === "rejected");
+		assert.deepEqual(removed, { status: "fulfilled", value: { icon: "gone" } });
+		assert.deepEqual(await installed(folder, "windows"), []);
 	});
+
+	it("removes an app whose computer stops answering at once: its sign-in ends before the computer is waited for", async () => {
+		const { machine, folder } = await makeComputer(w, w.home, "Stuck PC", "windows");
+		const { app } = await install(w.me, machine, "Stuck");
+		const { token } = startOf((await appJsonOf(folder, app)).start!);
+		const signIn = (await redeem(w, token)).token!;
+		await writeFile(join(folder, "hangs"), "");
+		const removing = mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx));
+		while ((await whoIs(w, signIn)) !== null) await new Promise((resolve) => setTimeout(resolve, 5));
+		assert.ok(!(await listed(w, w.me)).some((row) => row.app === app));
+		assert.ok(existsSync(join(folder, "hangs")), "the computer hasn't answered yet");
+		await rm(join(folder, "hangs"));
+		assert.deepEqual(await removing, { icon: "gone" });
+	});
+});
+
+describe("a computer others use too", () => {
+	const place = async () => {
+		const { home } = await makeHome(w.server);
+		return { home, ...(await makeComputer(w, home, "Shared PC", "windows")) };
+	};
+	const ask = (home: WorkspaceId, machine: MachineId, knowing?: string) =>
+		mine(w, w.me, (apps, ctx) =>
+			apps.install({ workspace: home, name: "x", icon: ICON, machine, ...(knowing && { knowing }) }, ctx),
+		);
+
+	it("gets no app until the person said yes to just these others, by name; a new one is asked about again", async () => {
+		const { home, machine, folder } = await place();
+		await person(w.server, { name: "Ann", in: [home], role: "editor" }, context);
+		const asks = await ask(home, machine);
+		assert.ok(asks.kind === "asks");
+		assert.deepEqual(
+			[asks.computer, asks.users.who, asks.users.names, asks.users.more],
+			["Shared PC", "others", ["Ann"], 0],
+		);
+		for (const knowing of ["", "yes", "unknown"])
+			assert.equal((await ask(home, machine, knowing)).kind, "asks", "a yes to nobody in particular is none");
+		assert.ok(!existsSync(join(folder, "commands.log")), "nothing was put there");
+		assert.ok(!(await listed(w, w.me)).some((row) => row.workspace === home));
+
+		await person(w.server, { name: "Ben", in: [home], role: "editor" }, context);
+		const again = await ask(home, machine, asks.users.key);
+		assert.ok(again.kind === "asks");
+		assert.deepEqual(again.users.names, ["Ann", "Ben"]);
+		const { kind } = await ask(home, machine, again.users.key);
+		assert.equal(kind, "installed");
+	});
+
+	it("is asked about for a new sign-in too", async () => {
+		const { home, machine } = await place();
+		const handed = await ask(home, machine);
+		assert.ok(handed.kind === "installed");
+		await person(w.server, { name: "Ann", in: [home], role: "editor" }, context);
+		const asks = await mine(w, w.me, (apps, ctx) => apps.renew({ app: handed.app }, ctx));
+		assert.equal(asks.kind, "asks");
+	});
+
+	it("names nobody the person doesn't meet there: only how many", async () => {
+		const { home, machine } = await place();
+		const ann = await signedIn(w, await person(w.server, { name: "Ann", in: [home], role: "editor" }, context));
+		const chat = await w.server.host.root(async (ctx) => {
+			const args = { workspace: home, name: "Chat", input: {}, by: BY };
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+		}, context);
+		await person(w.server, { name: "Zed", in: [chat], role: "editor" }, context);
+		const asks = await mine(w, ann, (apps, ctx) =>
+			apps.install({ workspace: home, name: "x", icon: ICON, machine }, ctx),
+		);
+		assert.ok(asks.kind === "asks");
+		assert.deepEqual([asks.users.names, asks.users.more], [[w.me.name], 1]);
+	});
+
+	it("is taken for one others use when it can't be told", async (t: TestContext) => {
+		const { home, machine, folder } = await place();
+		const ann = await person(w.server, { name: "Ann", in: [home], role: "editor" }, context);
+		// The look puts who it found in a set: it breaks there.
+		const { add } = Set.prototype;
+		t.mock.method(Set.prototype, "add", function (this: Set<unknown>, value: unknown) {
+			if (value === ann.person && new Error().stack!.includes(" ask ")) throw new Error("a look that breaks");
+			return add.call(this, value);
+		});
+		const asks = await ask(home, machine);
+		assert.ok(asks.kind === "asks");
+		assert.deepEqual(asks.users, { who: "unknown", names: [], more: 0, key: "unknown" });
+		assert.ok(!existsSync(join(folder, "commands.log")));
+		assert.equal((await ask(home, machine, "unknown")).kind, "installed");
+	});
+
+	it("is said beside what a computer runs; with only the person's own agents there it is no question", async () => {
+		const { home, machine } = await place();
+		const look = () => mine(w, w.me, (apps, ctx) => apps.computer({ workspace: home, machine }, ctx));
+		assert.equal((await look()).users?.who, "agents");
+		assert.equal((await ask(home, machine)).kind, "installed");
+		await person(w.server, { name: "Ann", in: [home], role: "editor" }, context);
+		assert.equal((await look()).users?.who, "others");
+	});
+});
+
+it("a person has 100 apps at most, on computers and downloads together", async () => {
+	const { machine } = await makeComputer(w, w.home, "Last PC", "windows");
+	const ann = await person(w.server, { name: "Ann", in: [w.home], role: "editor" }, context);
+	const args = { workspace: w.home, name: "x", icon: ICON };
+	const download = () => mine(w, ann, (apps, ctx) => apps.download({ ...args, system: "macos" }, ctx));
+	const made = await Promise.allSettled(Array.from({ length: 105 }, download));
+	assert.equal(made.filter(({ status }) => status === "fulfilled").length, 100, "also when asked for all at once");
+	await refusedWith(download(), "tooMany");
+	await refusedWith(install(ann, machine, "x"), "tooMany");
+	const [{ app }] = (await listed(w, ann, (rows) => rows.length === 100)) as [AppRow];
+	await mine(w, ann, (apps, ctx) => apps.remove({ app }, ctx));
+	assert.equal((await download()).kind, "macos");
 });
 
 describe("the Pi's own computer", () => {
@@ -391,14 +522,11 @@ describe("the Pi's own computer", () => {
 
 it("keeps people's apps apart from a relay's page: a connection the Pi's own host name didn't bring gets the public one", async () => {
 	const { machine, folder } = await makeComputer(w, w.home, "Local PC", "windows");
-	const { app } = await as(
-		w,
-		w.me,
-		async (ctx) => {
-			const { MyDesktopApps } = await import("../own.ts");
-			return (await ctx.get(MyDesktopApps, {})).install({ workspace: w.home, name: "x", icon: ICON, machine }, ctx);
-		},
-		undefined,
+	const args = { workspace: w.home, name: "x", icon: ICON, machine };
+	const { app } = await sure((knowing) =>
+		as(w, w.me, async (ctx) =>
+			(await ctx.get(MyDesktopApps, {})).install({ ...args, ...(knowing && { knowing }) }, ctx),
+		),
 	);
 	assert.match((await appJsonOf(folder, app)).url!, new RegExp(`^https://${HOST}/`));
 });

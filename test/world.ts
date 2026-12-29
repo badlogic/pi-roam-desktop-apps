@@ -27,7 +27,7 @@ import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-r
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, type PagePerson, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { ICON_SIZES } from "../icon-sizes.ts";
-import { type AppId, type AppRow, MyDesktopApps } from "../own.ts";
+import { type AppId, type AppRow, type Handed, type HandedApp, MyDesktopApps } from "../own.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -66,8 +66,8 @@ export async function pluginCopy(real = false): Promise<string> {
 }
 
 /** A plugin giving the Pi the host names `hosts`, the first its public address, and with `relay` a relay's as well. */
-export async function hostsPlugin(hosts: readonly string[], relay = false): Promise<string> {
-	const folder = await mkdtemp(join(tmpdir(), "desktop-apps-hosts-"));
+export async function hostsPlugin(hosts: readonly string[], relay = false, at?: string): Promise<string> {
+	const folder = at ?? (await mkdtemp(join(tmpdir(), "desktop-apps-hosts-")));
 	const manifest = { name: "test.hosts", version: "0.0.1", title: "Hosts", description: "Host names for tests." };
 	await writeFile(join(folder, "plugin.json"), JSON.stringify(manifest));
 	await writeFile(
@@ -126,21 +126,31 @@ export type World = {
 	close(): Promise<void>;
 };
 
+/** A World whose Pi can start again under other host names. */
+export type NamedWorld = World & { renamed(hosts: readonly string[]): Promise<NamedWorld> };
+
 /** A test server with the plugin at `plugin`, answering at `HOST` too unless `hosts` says otherwise. */
 export async function world(
 	plugin: string,
 	{ hosts = [HOST], relay = false }: { readonly hosts?: readonly string[]; readonly relay?: boolean } = {},
-): Promise<World> {
+): Promise<NamedWorld> {
 	const named = await hostsPlugin(hosts, relay);
 	const server = await testServer({ plugins: [plugin, COMPUTERS, named] }, context);
 	const { pi, home } = await makeHome(server);
-	return {
-		...{ server, pi, home, me: await owner(server, context) },
+	const me = await owner(server, context);
+	await signedIn({ server }, me);
+	const at = (server: TestServer): NamedWorld => ({
+		...{ server, pi, home, me },
 		close: async () => {
 			await server.close(context);
 			await rm(named, { recursive: true, force: true });
 		},
-	};
+		renamed: async (hosts) => {
+			await hostsPlugin(hosts, false, named);
+			return at(await server.restart(context));
+		},
+	});
+	return at(server);
 }
 
 export const BY = { kind: "plugin", plugin: ids.plugin("badlogic.desktop-apps") } as const;
@@ -224,6 +234,14 @@ export function mine<T>(
 }
 type Mine = Reference<typeof MyDesktopApps>;
 
+/** What `call` hands over; where it asks about others first, with a yes to just these. */
+export async function sure(call: (knowing?: string) => Promise<Handed>): Promise<HandedApp> {
+	let handed = await call();
+	if (handed.kind === "asks") handed = await call(handed.users.key);
+	assert.notEqual(handed.kind, "asks");
+	return handed as HandedApp;
+}
+
 /** `mine` for a person with a sign-in of their own (`signedIn`), which a test server's connection would replace. */
 export function mineSignedIn<T>(
 	{ server }: Pick<World, "server">,
@@ -284,6 +302,12 @@ export function startOf(start: string): { readonly token: string; readonly app: 
 	return { token, app: token.split(".")[0] as AppId };
 }
 
+/** The start's token in the script a Mac command fetched; none in one that only says something. */
+export function startIn(script: string): string | undefined {
+	const start = /'([\w+/=]+)' \| base64 -d > "\$folder\/start"/.exec(script)?.[1];
+	return start === undefined ? undefined : startOf(Buffer.from(start, "base64").toString()).token;
+}
+
 /** Starts an app as its window does: posts the token of `start`. */
 export async function redeem(at: Pick<World, "server">, token: unknown, signIn?: string) {
 	const response = await request(at, "/_pi-roam/sign-in/desktop-app/", {
@@ -291,7 +315,9 @@ export async function redeem(at: Pick<World, "server">, token: unknown, signIn?:
 		...(signIn === undefined ? {} : { token: signIn }),
 	});
 	const isJson = response.headers.get("content-type")?.startsWith("application/json") === true;
-	const answer = isJson ? ((await response.json()) as { readonly open?: string; readonly token?: string }) : {};
+	const answer = isJson
+		? ((await response.json()) as { readonly open?: string; readonly token?: string; readonly other?: true })
+		: {};
 	return { status: response.status, ...answer };
 }
 
@@ -300,7 +326,7 @@ export function whoIs({ server }: Pick<World, "server">, token: string): Promise
 	return server.host.root(async (ctx) => (await ctx.get(SignIns, {})).verify(token, ctx), context);
 }
 
-/** A person with a sign-in, as a page has: a download asks for one. */
+/** A person with a sign-in, as a page has: a download asks for one, and a link is good only while there is one. */
 export async function signedIn(
 	{ server }: Pick<World, "server">,
 	{ person, name }: PagePerson,

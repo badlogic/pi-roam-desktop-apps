@@ -12,9 +12,14 @@ import { startAddress } from "./sign-in.ts";
 import type { StoredApp } from "./store.ts";
 import { targetOf } from "./targets.ts";
 
-/** The files a launcher installs app `row` from. */
-export async function installer(row: StoredApp, pictures: IconPictures, secret: string): Promise<Files> {
-	const { app: id, name, origin, system } = row;
+/** The files a launcher installs app `row` from, which opens the Pi at `origin`. */
+export async function installer(
+	row: StoredApp,
+	origin: string,
+	pictures: IconPictures,
+	secret: string,
+): Promise<Files> {
+	const { app: id, name, system } = row;
 	const url = `${origin}${windowPath(targetOf(row))}`;
 	const start = startAddress(origin, id, secret);
 	if (system === "windows") {

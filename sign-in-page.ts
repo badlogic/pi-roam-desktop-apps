@@ -28,7 +28,7 @@ const start = async () => {
 	let answer;
 	try {
 		const response = await fetch(${JSON.stringify(path)}, { method: "POST", headers, body: JSON.stringify({ token }) });
-		if (!response.ok && response.status !== 403) throw new Error();
+		if (!response.ok && response.status !== 403 && response.status !== 409) throw new Error();
 		answer = await response.json();
 	} catch {
 		say(t.failed, "", true);
@@ -36,9 +36,12 @@ const start = async () => {
 	}
 	if (answer.token) localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, answer.token);
 	if (answer.open) location.replace(answer.open);
+	else if (answer.other) say(t.other, t.otherText, false);
 	else say(t.used, t.usedText, false);
 };
 by("again").addEventListener("click", start);
+// The same address once more, on this page: the browser changes the fragment alone.
+addEventListener("hashchange", () => location.reload());
 start();`;
 }
 

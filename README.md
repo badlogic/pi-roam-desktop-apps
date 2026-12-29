@@ -19,7 +19,8 @@ pi-roam plugin install https://github.com/badlogic/pi-roam-desktop-apps
    sidebar too, and in the command menu. In a session you choose: the session itself, or one of the things in it.
 2. Give it a name and an icon: the thing's own symbol, the name's first letter, an emoji or a picture of yours.
 3. Choose the computer:
-   - **Your computers** are the Windows PCs and Macs connected to this Pi that you may use. A press installs the app there.
+   - **Connected computers** are the Windows PCs and Macs connected to this Pi that you may use. A press installs the app
+     there. When others can use the computer too, it asks first: see below.
    - **Another computer:** for Windows you download one file and open it on the PC; for a Mac you copy one command into
      its Terminal.
 
@@ -33,7 +34,15 @@ folder under **Pi Apps**. Neither needs an administrator.
 
 An app signs in by itself at its first start, as the person who installed it, once. So don't pass the downloaded file or
 the command on: whoever opens it first is you. Unopened, a download is good for 24 hours, an app on a connected computer
-for 7 days.
+for 7 days. The Mac's command can be fetched once: if it breaks off, get a new one.
+
+**On a computer that others use, they can be you.** An app's files lie in the user's folder there. Everyone who may use
+that computer through your Pi, or have an agent work on it, can open them, and with them your Pi as you. The sheet names
+these people and installs only after a second yes. It knows who has the computer now and in this Pi: not who gets it
+later, and not who else sits at it. Your own agents that work there can open the files too.
+
+**End sign-ins** ends your apps with everything else, also those you never opened: their links, commands and files are no
+good any more.
 
 Every app is a sign-in of its own: you see it among your sign-ins, and ending it there ends the app alone. Someone you
 share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
@@ -59,6 +68,7 @@ share a thing with can install it too. Their app is theirs: it signs in as them 
   signed out within the hour and stays in the list until you remove it.
 - An app shows one thing where it was when you installed it. After you moved it to another place, install it again.
 - Agents can't install, remove or see apps.
+- You can have 100 apps. One you downloaded and never opened in time can't be renewed: remove it and install it again.
 - The plugin changes nothing in Pi itself. Nothing is downloaded from anywhere but your Pi.
 
 ## Developing

@@ -1,9 +1,20 @@
 // An app's one-time sign-in (the provider `desktop-app`): a link is one app's and signs in the person who installed it,
 // once, on the browser that opens it, as a sign-in of its own whose subject is the app. It opens the app's address.
-// A link that was used or ran out does nothing, but for a browser that is signed in as that very app already: it goes on
-// (the first answer may have been lost on the way).
+// - A link that was used or ran out does nothing, but for a browser that is signed in as that very app already: it goes
+//   on (the first answer may have been lost on the way).
+// - In a browser signed in as anyone or anything else it does nothing either and stays good: it would take that sign-in's
+//   place without a word.
+// - It is good only while its person has a sign-in from before it was made. So End sign-ins, which ends them all, ends
+//   every app that never started too, and signing out of one browser doesn't.
 
-import { type Ctx, epochNow, epochPlus, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	type EpochMs,
+	epochNow,
+	epochPlus,
+	type PersonId,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { type HttpResponse, hashToken, newToken, People, Things } from "@earendil-works/pi-roam/v1/server";
 import { SIGN_IN_PREFIX, SignInFlow, type SignInProvider, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { APP_ID } from "./app-file.ts";
@@ -22,10 +33,11 @@ const DAY_MS = 24 * 60 * 60_000;
 /** How long a link lasts: on a connected computer it lies where the sign-in itself will, a download is easily passed on. */
 export const LINK_MS = { connected: 7 * DAY_MS, download: DAY_MS } as const;
 
-/** A new link's secret, and what the store keeps of it. */
+/** A new secret, a link's or a command's key's, and what the store keeps of it. */
 export function newLink(lasts: keyof typeof LINK_MS) {
 	const secret = newToken();
-	return { secret, link: { hash: hashToken(secret), until: epochPlus(epochNow(), LINK_MS[lasts]) } };
+	const madeAt = epochNow();
+	return { secret, link: { hash: hashToken(secret), madeAt, until: epochPlus(madeAt, LINK_MS[lasts]) } };
 }
 
 /** The address that signs app `app` in at `origin`: the secret is in the fragment, which no browser sends. */
@@ -64,23 +76,29 @@ export const desktopAppProvider: SignInProvider = {
 			const key = appKey(body?.token);
 			if (key === undefined) return REFUSED;
 			const store = await ctx.get(AppsStore, {});
+			const own = await store.one({ app: key.app }, ctx);
+			const isOwn = own !== null && (await isSignedInAs(own, ctx));
+			// Before the link is touched: whoever is signed in here stays so, and the link is still good elsewhere.
+			if (ctx.principal !== undefined && !isOwn) return OTHER;
 			const app = await store.redeem(key, ctx);
 			const token = app === null ? undefined : await signInApp(app, ctx);
 			if (app !== null && token !== undefined) return opens(app, token);
-			const own = await store.one({ app: key.app }, ctx);
-			return own !== null && (await isSignedInAs(own, ctx)) ? opens(own) : REFUSED;
+			return isOwn ? opens(own) : REFUSED;
 		},
 	},
 };
 
-const REFUSED: HttpResponse = { kind: "json", status: 403, value: {}, headers: { "Cache-Control": "no-store" } };
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+const REFUSED: HttpResponse = { kind: "json", status: 403, value: {}, headers: NO_STORE };
+/** The browser is signed in as someone or something else. */
+const OTHER: HttpResponse = { kind: "json", status: 409, value: { other: true }, headers: NO_STORE };
 
 function opens(app: StoredApp, token?: string): HttpResponse {
 	const open = windowPath(targetOf(app));
 	return {
 		kind: "json",
 		value: token === undefined ? { open } : { open, token },
-		headers: { "Cache-Control": "no-store" },
+		headers: NO_STORE,
 	};
 }
 
@@ -90,20 +108,46 @@ export async function signInApp(app: StoredApp, ctx: Ctx): Promise<string | unde
 	const named = await (await ctx.get(People, {})).named({ person }, ctx);
 	if (named === null || !(await mayRead(await ctx.get(Things, {}), person, targetOf(app), ctx))) return undefined;
 	const flow = await ctx.get(SignInFlow, {});
+	const signIns = await ctx.get(SignIns, {});
 	const identity = { provider: DESKTOP_APP, subject: app.app } as const;
-	// An app has one sign-in: a new start ends the one before.
-	await flow.revokeIdentity(identity, ctx);
 	await flow.identify({ ...identity, person }, ctx);
 	const done = await flow.complete(
 		{ ...identity, name: named.name, makes: "none", label: `${app.name} (desktop app)`, kind: "browser" },
 		ctx,
 	);
 	if (done.kind !== "signed-in") return undefined;
-	// Removed since its link was used up: Remove ended the sign-ins it found, which this one was not among.
+	const { signIn, token } = done.issued;
+	// Asked now that it is there: Remove and End sign-ins end the sign-ins they find, and this one may have come right after.
 	const still = await (await ctx.get(AppsStore, {})).one({ app: app.app }, ctx);
-	if (still !== null && !still.gone) return done.issued.token;
-	await (await ctx.get(SignIns, {})).revoke({ person, signIn: done.issued.signIn }, ctx);
-	return undefined;
+	if (still === null || still.gone || !(await hasSignInFrom(person, app.linkMadeAt, ctx))) {
+		await signIns.revoke({ person, signIn }, ctx);
+		return undefined;
+	}
+	// An app has one sign-in: a new start ends the one before. Only now, as that one may be the one from before the link.
+	const page = await signIns.rows.ofIdentity.page(identity, SIGN_INS_PAGE, ctx);
+	for (const { signIn: before } of page.items)
+		if (before !== signIn) await signIns.revoke({ person, signIn: before }, ctx);
+	return token;
+}
+
+/** How many sign-ins a read takes; an app has one, two while a new start takes the place of the one before. */
+const SIGN_INS_PAGE = 100;
+
+/** Whether `person` has a sign-in that was made by the time `at` and never ended. */
+export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx): Promise<boolean> {
+	const { rows } = await ctx.get(SignIns, {});
+	let after: string | undefined;
+	do {
+		const page = await rows.ofPersonByLastUse.page(
+			{ person },
+			SIGN_INS_PAGE,
+			ctx,
+			after === undefined ? {} : { after },
+		);
+		if (page.items.some(({ createdAt }) => createdAt <= at)) return true;
+		after = page.next;
+	} while (after !== undefined);
+	return false;
 }
 
 /** Whether the request comes from a browser signed in as `app`, for its person. */
@@ -112,7 +156,6 @@ async function isSignedInAs(app: StoredApp, ctx: Ctx): Promise<boolean> {
 	const me = ctx.principal as PiRoamPrincipal | undefined;
 	if (me?.kind !== "person" || me.person !== app.person || me.signIn === undefined) return false;
 	const { rows } = await ctx.get(SignIns, {});
-	// An app has one sign-in; one more may be there for a moment while a new start takes its place.
-	const found = await rows.ofIdentity.page({ provider: DESKTOP_APP, subject: app.app }, 10, ctx);
+	const found = await rows.ofIdentity.page({ provider: DESKTOP_APP, subject: app.app }, SIGN_INS_PAGE, ctx);
 	return found.items.some(({ signIn }) => signIn === me.signIn);
 }

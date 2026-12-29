@@ -20,7 +20,8 @@ import { useRef, useState } from "react";
 import { HandedOver } from "./handed.tsx";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
-import { type AppRow, type Handed, MyDesktopApps } from "./own.ts";
+import { type Asks, OthersAsk } from "./others-ask.tsx";
+import { type AppRow, type HandedApp, MyDesktopApps } from "./own.ts";
 import type { HeldApps } from "./use-computers.ts";
 
 /** The section's name: its segment in the address. */
@@ -77,6 +78,7 @@ function standOf(row: AppRow, now: number) {
 	if (row.lastUsedAt !== null) return { state: "stateIn", isOut: false } as const;
 	if (row.state === "download" && !row.fetched) return { state: "stateFetch", isOut: true } as const;
 	if (row.opensUntil > now) return { state: "stateWaiting", isOut: false } as const;
+	if (!row.renewable) return { state: "stateLate", isOut: false } as const;
 	return { state: "stateOut", isOut: true } as const;
 }
 
@@ -93,7 +95,8 @@ function App({
 	const text = useMessageText();
 	const action = useAction(apps);
 	const [now] = useState(() => Date.now());
-	const [handed, setHanded] = useState<Handed>();
+	const [handed, setHanded] = useState<HandedApp>();
+	const [asks, setAsks] = useState<Asks>();
 	const { app, name, computer } = row;
 	const { state, isOut } = standOf(row, now);
 	const stands = state === "stateIn" ? t(state, row.lastUsedAt ?? 0) : t(state);
@@ -101,9 +104,12 @@ function App({
 		computer === null
 			? `${t("download")}, ${row.system === "windows" ? "Windows" : "macOS"}`
 			: t("onComputer", computer);
-	const renew = async () => {
-		const result = await action.run((ctx) => apps.plain.renew({ app }, ctx));
-		if (result.kind === "done") setHanded(result.value);
+	const renew = async (knowing?: string) => {
+		const known = knowing === undefined ? {} : { knowing };
+		const result = await action.run((ctx) => apps.plain.renew({ app, ...known }, ctx));
+		if (result.kind !== "done") return;
+		setAsks(result.value.kind === "asks" ? result.value : undefined);
+		if (result.value.kind !== "asks") setHanded(result.value);
 	};
 	const remove = async (ctx: Parameters<HeldApps["plain"]["remove"]>[1]) => {
 		const { icon, why } = await apps.plain.remove({ app }, ctx);
@@ -145,9 +151,18 @@ function App({
 				description={`${where} · ${stands}`}
 				label={name}
 			/>
-			{action.error === undefined && handed === undefined ? null : (
+			{action.error === undefined && handed === undefined && asks === undefined ? null : (
 				<li className={styles.below}>
 					<ErrorLine text={action.error} />
+					{asks === undefined ? null : (
+						<OthersAsk
+							asks={asks}
+							key={asks.users.key}
+							onNo={() => setAsks(undefined)}
+							onYes={() => void renew(asks.users.key)}
+							pending={action.pending}
+						/>
+					)}
 					{handed === undefined ? null : (
 						<HandedOver
 							again={() => void renew()}

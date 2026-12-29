@@ -10,7 +10,7 @@ import { after, afterEach, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
 import { BY, listed, makeComputer, makeDocument, pluginCopy } from "./world.ts";
 
@@ -152,6 +152,7 @@ describe("the sheet", () => {
 		await b.settled("[data-desktop-apps-sheet]");
 		await b.click('[data-desktop-apps-download="macos"]');
 		await b.wait(shown('[data-desktop-apps-handed="macos"]'));
+		await b.wait(says("if it breaks off, get a new one"));
 		await b.settled("[data-desktop-apps-handed]");
 		await shot(w, "command-desktop-dark");
 		const command = await b.evaluate<string>('document.querySelector("[data-desktop-apps-command]").textContent');
@@ -233,6 +234,57 @@ describe("the sheet", () => {
 		}`);
 		await b.wait('!document.body.innerText.includes("no picture this browser can read")');
 		await shot(w, "sheet-picture");
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+	});
+});
+
+describe("a computer others use too", () => {
+	for (const [name, viewport, colorScheme] of [
+		["desktop-light", DESKTOP, "light"],
+		["phone-dark", PHONE, "dark"],
+	] as const)
+		it(`names them and installs after a second yes alone, ${name}; the form stays as it was after Cancel`, async () => {
+			const b = await opened(viewport, { colorScheme });
+			const pc = await makeComputer(w, w.home, "Office PC", "windows");
+			await person(w.server, { name: "Ann", in: [w.home], role: "editor" }, context);
+			await person(w.server, { name: "Ben", in: [w.home], role: "editor" }, context);
+			await openSheet(b, `/at/w/${w.home}`);
+			await b.wait(says("others can use it"));
+			await b.type("[data-desktop-apps-name]", " of ours");
+			await shot(w, `sheet-shared-${name}`);
+			const row = `[data-desktop-apps-computer="${pc.machine}"]`;
+			await b.click(row);
+			await b.wait(shown('[data-desktop-apps-others="others"]'));
+			await b.wait(says("Others can use Office PC"));
+			await b.wait(says("Ann, Ben"));
+			await shot(w, `others-${name}`);
+			assert.equal(await installedIn(pc.folder), undefined);
+			await b.click("[data-desktop-apps-no]");
+			await b.wait(READY);
+			assert.equal(await nameOf(b), "Home of ours");
+			await b.settled(row);
+			await b.click(row);
+			await b.wait(shown("[data-desktop-apps-yes]"));
+			// Someone more has the computer by now: the yes was not to them.
+			await person(w.server, { name: "Cleo", in: [w.home], role: "editor" }, context);
+			await b.settled("[data-desktop-apps-yes]");
+			await b.click("[data-desktop-apps-yes]");
+			await b.wait(says("Ann, Ben, Cleo"));
+			assert.equal(await installedIn(pc.folder), undefined);
+			await b.settled("[data-desktop-apps-yes]");
+			await b.click("[data-desktop-apps-yes]");
+			await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+			assert.equal((await installedIn(pc.folder)).name, "Home of ours");
+		});
+
+	it("says in one line that only the person's own agents get at it, and asks nothing", async () => {
+		const b = await opened(DESKTOP);
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		await openSheet(b, `/at/w/${w.home}`);
+		await b.wait(shown("[data-desktop-apps-agents]"));
+		await b.wait(says("Your agents that work there"));
+		await shot(w, "sheet-agents-desktop-light");
 		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
 		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
 	});
@@ -345,7 +397,14 @@ describe("the list", () => {
 		const { AppsStore } = await import("../store.ts");
 		await w.server.host.root(
 			async (ctx) =>
-				(await ctx.get(AppsStore, {})).link({ app: id, link: { hash: "0".repeat(64), until: 1 as never } }, ctx),
+				(await ctx.get(AppsStore, {})).link(
+					{
+						app: id,
+						link: { hash: "0".repeat(64), madeAt: 1 as never, until: 1 as never },
+						origin: "https://x.test",
+					},
+					ctx,
+				),
 			context,
 		);
 		await b.click("[data-desktop-apps-mine]");
@@ -360,6 +419,40 @@ describe("the list", () => {
 	});
 });
 
+describe("the list, with a computer others use by now", () => {
+	it("asks before a new sign-in, and says of an app never opened in time that it is to be installed again", async () => {
+		const b = await opened(DESKTOP);
+		const pc = await makeComputer(w, w.home, "Desk PC", "windows");
+		await openSheet(b, `/at/w/${w.home}`);
+		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		const { id } = await installedIn(pc.folder);
+		const { AppsStore } = await import("../store.ts");
+		const link = { hash: "0".repeat(64), madeAt: 1 as never, until: 1 as never };
+		const runsOut = (isBare: boolean) =>
+			w.server.host.root(async (ctx) => {
+				const store = await ctx.get(AppsStore, {});
+				await store.link({ app: id, link, origin: "https://x.test" }, ctx);
+				if (isBare) await store.bare({ apps: [id] }, ctx);
+			}, context);
+		await runsOut(false);
+		await person(w.server, { name: "Ann", in: [w.home], role: "editor" }, context);
+		await b.click("[data-desktop-apps-mine]");
+		await b.wait(shown(`[data-desktop-apps-renew="${id}"]`));
+		await b.settled(`[data-desktop-apps-app="${id}"]`);
+		await b.click(`[data-desktop-apps-renew="${id}"]`);
+		await b.wait(shown('[data-desktop-apps-others="others"]'));
+		await b.settled("[data-desktop-apps-yes]");
+		await shot(w, "apps-others-desktop-light");
+		await b.click("[data-desktop-apps-yes]");
+		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
+		await runsOut(true);
+		await b.wait(shown('[data-desktop-apps-state="stateLate"]'));
+		await b.wait(`document.querySelector('[data-desktop-apps-renew="${id}"]') === null`);
+		await shot(w, "apps-late-desktop-light");
+	});
+});
+
 describe("in German", () => {
 	it("speaks it in the sheet, the bar, the list, the window and the pages of nobody signed in", async () => {
 		const b = await opened(DESKTOP);
@@ -371,7 +464,12 @@ describe("in German", () => {
 		await b.wait(says("Als App installieren"));
 		await b.wait(says("Ein anderer Computer"));
 		await shot(w, "sheet-german-desktop-light");
+		await person(w.server, { name: "Ann", in: [w.home], role: "editor" }, context);
 		await b.click(`[data-desktop-apps-computer="${pc.machine}"]`);
+		await b.wait(says("Andere können Büro-PC benutzen"));
+		await b.settled("[data-desktop-apps-yes]");
+		await shot(w, "others-german-desktop-light");
+		await b.click("[data-desktop-apps-yes]");
 		await b.wait(says("Auf Büro-PC installiert"));
 		await shot(w, "installed-german-desktop-light");
 		await w.page.open(`/at/w/${w.home}/t/00000000-0000-7000-8000-000000000000?app=badlogic.desktop-apps.window`);

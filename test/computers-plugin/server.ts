@@ -1,6 +1,6 @@
 // The computers' connections. On the one that plays Windows, `C:` is its folder and `\` parts a path, as the plugin
 // under test writes them. Files in its folder make a connection fail: `offline` (it can't be reached), `cut` (it ends
-// when a launcher runs), `full` (no file can be written).
+// when a launcher runs), `full` (no file can be written), `hangs` (nothing is answered while it is there).
 
 import { existsSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
@@ -10,8 +10,12 @@ import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server
 import { MachineHosts, machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
 import { Computer, testPlugin } from "./contract.ts";
 
+/** Kept past a restart of the server, as this process is. */
+const kept = globalThis as { testComputers?: Map<string, { plays: string; home: string }> };
+kept.testComputers ??= new Map();
+const inputs = kept.testComputers;
+
 export default defineFacet((host) => {
-	const inputs = new Map<string, { plays: string; home: string }>();
 	thingServer(host, Computer, {
 		implement: ({ thing, self }) => ({ status: machineStatus(self, thing) }),
 		making: async ({ thing, input }) => void inputs.set(thing, input),
@@ -45,8 +49,12 @@ async function computer(plays: string, home: string) {
 		get(target, key) {
 			const member = Reflect.get(target, key, target);
 			if (typeof member !== "function") return member;
+			const answering = async () => {
+				while (existsSync(join(home, "hangs"))) await new Promise((resolve) => setTimeout(resolve, 10));
+			};
 			if (key === "exec") {
 				return async (command: readonly string[], options: object, context: never) => {
+					await answering();
 					const [program, ...rest] = command.map(here) as string[];
 					const isLauncher = /\.(exe|sh)$/.test(program!) || rest.some((arg) => arg.endsWith(".sh"));
 					if (isLauncher && existsSync(join(home, "cut"))) {
@@ -60,7 +68,10 @@ async function computer(plays: string, home: string) {
 			if (key === "writeFile" && existsSync(join(home, "full"))) {
 				return async () => ({ ok: false, error: new Error("no space left on device") });
 			}
-			return (...args: unknown[]) => member.apply(target, args.map(here));
+			return async (...args: unknown[]) => {
+				await answering();
+				return member.apply(target, args.map(here));
+			};
 		},
 	});
 	return {

@@ -29,10 +29,12 @@ In a Pi with a host name (**Global settings → Public address**), the plugin in
    - Windows: download the file, open it, *More info*, *Run anyway*. The app opens signed in. Open the file a second time:
      the app comes to the front, still signed in.
    - Mac: paste the command into Terminal. The app opens signed in. Run the command a second time: it says that it was
-     used.
-8. As someone the widget alone is shared with: the same download. The window shows the widget; nothing else of the Pi can
+     used, and the app stays signed in. **New command** in the sheet gives one that works.
+8. Give someone else **Use** of the computer and install once more: the sheet names them and asks. **End sign-ins** for
+   yourself: an app that was never opened says that its sign-in is not good any more.
+9. As someone the widget alone is shared with: the same download. The window shows the widget; nothing else of the Pi can
    be reached from it.
-9. End the app's sign-in under **Sign-ins**, open the app: *This app is signed out*. **New sign-in** in the list brings it
+10. End the app's sign-in under **Sign-ins**, open the app: *This app is signed out*. **New sign-in** in the list brings it
    back.
 
 What the installed files look like is in `docs/design.md`, "Windows" and "Mac". No file but the app's own `app.json` (on a

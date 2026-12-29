@@ -45,11 +45,25 @@ export function downloadScript(template: string, files: MacFiles): string {
 	});
 }
 
-/** The script a command gets whose link was used or ran out: it says so. */
-export const USED_SCRIPT = `#!/bin/sh
+/** The script a command gets that was used or ran out: it says so. */
+export const USED_SCRIPT = saying(
+	"This command was used already or ran out. Get a new one in your Pi.",
+	"Dieser Befehl wurde schon benutzt oder ist abgelaufen. Hol dir im Pi einen neuen.",
+);
+
+/** The script a command gets when the Pi has no address of its own any more. */
+export const NO_ADDRESS_SCRIPT = saying(
+	"This Pi has no address of its own any more. Add a host name under Public address in it.",
+	"Dieser Pi hat keine eigene Adresse mehr. Trage in ihm unter Öffentliche Adresse einen Hostnamen ein.",
+);
+
+/** A script that says `en`, or `de` where the shell speaks German, and fails. */
+function saying(en: string, de: string): string {
+	return `#!/bin/sh
 case \${LC_ALL:-\${LC_MESSAGES:-\${LANG:-}}} in
-de*) echo "Dieser Befehl wurde schon benutzt oder ist abgelaufen. Hol dir im Pi einen neuen." >&2 ;;
-*) echo "This command was used already or ran out. Get a new one in your Pi." >&2 ;;
+de*) echo "${de}" >&2 ;;
+*) echo "${en}" >&2 ;;
 esac
 exit 1
 `;
+}
