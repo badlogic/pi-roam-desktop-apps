@@ -1,29 +1,57 @@
-// Downloads: straight into the person's Downloads folder, a second file of a name numbered as the Finder does.
+// Downloads: each asks where it goes with the system's Save panel, in the folder this app used last.
+//
+// WebKit writes only into a file that does not exist yet, so each comes into a folder of its own that the system gives
+// for replacing the chosen file (on the same disk), and is moved over it once it is whole: a save that fails or is cut
+// off leaves the file of before, and no half one.
 
 import AppKit
 import WebKit
 
 @MainActor
 final class Downloads: NSObject, WKDownloadDelegate {
+	private struct Saving {
+		let download: WKDownload
+		/// The folder it comes into, once the person chose where it goes; gone when it ended.
+		var folder: URL?
+		var target: URL?
+		/// Whether the person said yes to replacing the file there.
+		var replaces = false
+	}
+
+	/// Shows a panel on the app's window; the answer comes once.
+	var begin: (NSSavePanel, @escaping (NSApplication.ModalResponse) -> Void) -> Void = { $1(.cancel) }
 	/// Told a file's name and why it did not come.
 	var failed: (String, String) -> Void = { _, _ in }
-	/// The downloads that run, and the file of each once WebKit asked for it.
-	private var running: [ObjectIdentifier: (download: WKDownload, file: URL?)] = [:]
+	private var running: [ObjectIdentifier: Saving] = [:]
 
-	var isRunning: Bool { !running.isEmpty }
+	/// Whether one is being written: one that still asks loses nothing.
+	var isRunning: Bool { running.values.contains { $0.folder != nil } }
 
 	func take(_ download: WKDownload) {
-		running[ObjectIdentifier(download)] = (download, nil)
+		running[ObjectIdentifier(download)] = Saving(download: download)
 		download.delegate = self
 	}
 
-	/// The app ends: half a file would look like a whole one.
+	/// The app ends.
 	func stop() {
-		for (download, file) in running.values {
-			download.cancel(nil)
-			if let file { try? FileManager.default.removeItem(at: file) }
+		for saving in running.values {
+			saving.download.cancel(nil)
+			if let folder = saving.folder { try? FileManager.default.removeItem(at: folder) }
 		}
 		running = [:]
+	}
+
+	/// The folder the app's panels open in: where the person last opened or saved a file, at first Downloads.
+	static var folder: URL {
+		get {
+			let last = UserDefaults.standard.string(forKey: "folder").map { URL(filePath: $0, directoryHint: .isDirectory) }
+			var isFolder: ObjCBool = false
+			if let last, FileManager.default.fileExists(atPath: last.path, isDirectory: &isFolder), isFolder.boolValue {
+				return last
+			}
+			return .downloadsDirectory
+		}
+		set { UserDefaults.standard.set(newValue.path, forKey: "folder") }
 	}
 
 	func download(
@@ -37,40 +65,70 @@ final class Downloads: NSObject, WKDownloadDelegate {
 			failed(name, "The Pi answered \(status).")
 			return completionHandler(nil)
 		}
-		let folder = URL.downloadsDirectory
-		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-		let taken = Set(running.values.compactMap { $0.file?.lastPathComponent.lowercased() })
-		let file = Self.free(name, in: folder) {
-			taken.contains($0.lowercased()) || FileManager.default.fileExists(atPath: folder.appending(path: $0).path)
+		let panel = NSSavePanel()
+		panel.nameFieldStringValue = name.replacingOccurrences(of: "/", with: "-")
+		panel.directoryURL = Self.folder
+		panel.canCreateDirectories = true
+		panel.isExtensionHidden = false
+		begin(panel) { [weak self] answer in
+			guard let self, self.running[key] != nil, answer == .OK, let chosen = panel.url else {
+				self?.running[key] = nil
+				return completionHandler(nil)
+			}
+			Self.folder = chosen.deletingLastPathComponent()
+			// A link's own file is meant, not the link.
+			let target = chosen.resolvingSymlinksInPath()
+			do {
+				let folder = try Self.folder(for: target)
+				self.running[key]?.folder = folder
+				self.running[key]?.target = target
+				self.running[key]?.replaces = FileManager.default.fileExists(atPath: target.path)
+				completionHandler(folder.appending(path: "download"))
+			} catch {
+				self.running[key] = nil
+				self.failed(target.lastPathComponent, error.localizedDescription)
+				completionHandler(nil)
+			}
 		}
-		running[key]?.file = file
-		completionHandler(file)
 	}
 
-	/// `name`, or `name 2`, `name 3`, before its extension.
-	static func free(_ name: String, in folder: URL, taken: (String) -> Bool) -> URL {
-		let safe = name.replacingOccurrences(of: "/", with: "-")
-		let ext = (safe as NSString).pathExtension
-		let base = ext.isEmpty ? safe : (safe as NSString).deletingPathExtension
-		var file = safe
-		var number = 2
-		while taken(file) {
-			file = "\(base) \(number)" + (ext.isEmpty ? "" : ".\(ext)")
-			number += 1
+	/// A new folder on the disk of `target`. A disk where the system has no place for one (some network disks) gets a
+	/// hidden one beside the file.
+	private static func folder(for target: URL) throws -> URL {
+		let files = FileManager.default
+		if let folder = try? files.url(
+			for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
+		{
+			return folder
 		}
-		return folder.appending(path: file, directoryHint: .notDirectory)
+		let folder = target.deletingLastPathComponent().appending(path: ".pi-app-\(UUID().uuidString)")
+		try files.createDirectory(at: folder, withIntermediateDirectories: false)
+		return folder
 	}
 
 	func downloadDidFinish(_ download: WKDownload) {
-		guard let file = running.removeValue(forKey: ObjectIdentifier(download))?.file else { return }
-		// The Downloads stack in the Dock bounces.
+		guard let saving = running.removeValue(forKey: ObjectIdentifier(download)), let folder = saving.folder,
+			let target = saving.target
+		else { return }
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let file = folder.appending(path: "download")
+		do {
+			if saving.replaces, FileManager.default.fileExists(atPath: target.path) {
+				_ = try FileManager.default.replaceItemAt(target, withItemAt: file)
+			} else {
+				// Fails when a file came there meanwhile, which nobody said may go.
+				try FileManager.default.moveItem(at: file, to: target)
+			}
+		} catch { return failed(target.lastPathComponent, error.localizedDescription) }
+		// The Downloads stack in the Dock bounces, if it went there.
 		DistributedNotificationCenter.default().post(
-			name: Notification.Name("com.apple.DownloadFileFinished"), object: file.path)
+			name: Notification.Name("com.apple.DownloadFileFinished"), object: target.path)
 	}
 
 	func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
-		guard let (_, file) = running.removeValue(forKey: ObjectIdentifier(download)) else { return }
-		if let file { try? FileManager.default.removeItem(at: file) }
-		failed(file?.lastPathComponent ?? "The file", error.localizedDescription)
+		// Cancelled in the panel: no longer among those running.
+		guard let saving = running.removeValue(forKey: ObjectIdentifier(download)) else { return }
+		if let folder = saving.folder { try? FileManager.default.removeItem(at: folder) }
+		failed(saving.target?.lastPathComponent ?? "The file", error.localizedDescription)
 	}
 }

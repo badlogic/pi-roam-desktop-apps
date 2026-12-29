@@ -90,11 +90,15 @@ extension Page: WKUIDelegate {
 		completionHandler: @escaping @MainActor ([URL]?) -> Void
 	) {
 		let panel = NSOpenPanel()
-		panel.canChooseFiles = true
+		// An input that takes folders takes only those, as in browsers.
+		panel.canChooseFiles = !parameters.allowsDirectories
 		panel.canChooseDirectories = parameters.allowsDirectories
 		panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+		panel.directoryURL = Downloads.folder
 		dialogs.begin(panel, { panel.beginSheetModal(for: $0, completionHandler: $1) }) {
-			completionHandler($0 == .OK ? panel.urls : nil)
+			guard $0 == .OK else { return completionHandler(nil) }
+			if let first = panel.urls.first { Downloads.folder = first.deletingLastPathComponent() }
+			completionHandler(panel.urls)
 		}
 	}
 

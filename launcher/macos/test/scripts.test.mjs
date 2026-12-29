@@ -51,6 +51,9 @@ test("installs what the contract says", async () => {
 	assert.equal(spawnSync("grep", ["-rl", "SECRETSECRET", home], { encoding: "utf8" }).stdout.trim(), start);
 	assert.doesNotMatch(done.stdout + done.stderr, /SECRETSECRET/);
 	assert.ok(!existsSync(join(home, "Library/Application Support/Pi Apps/.lock")));
+	const place = readFileSync(join(dataOf(id, home), "place"), "utf8").split("\n");
+	assert.equal(place[1], String(statSync(app).ino));
+	assert.equal(place[2], app);
 });
 
 test("the same again changes nothing, a new launcher or icon does", async () => {
@@ -298,7 +301,9 @@ test("uninstall: only its own, also renamed; unknown is fine; no id is no path",
 	for (const wrong of ["", ".", "..", "/", "*", "short", "a".repeat(33), "ABCDEFGHIJK", "abcdefghij/..", "abcdefghij ", "abcdefghij\n", "../abcdefghij", "äbcdefghijk"])
 		bad(await uninstall(wrong, { home }), /not an app's id/);
 	bad(await script("uninstall.sh", [], { home }), /not an app's id/);
-	bad(await script("uninstall.sh", [a, b], { home }), /not an app's id/);
+	for (const args of [[a, b], [a, "--know"], [a, "--known", "--left"], [a, ""]]) bad(await script("uninstall.sh", args, { home }), /Usage/);
+	assert.deepEqual((await script("uninstall.sh", [a, "--left"], { home })).json, { ok: true, app: null });
+	assert.equal(bundles(home).length, 2, "--left leaves an app that is there");
 	assert.deepEqual(bundles(home).sort(), ["Budget.app", "Other.app"]);
 	renameSync(join(appsOf(home), "Budget.app"), join(appsOf(home), "Mine 'renamed'.app"));
 	assert.equal((await uninstall(a, { home })).json.app, join(appsOf(home), "Mine 'renamed'.app"));

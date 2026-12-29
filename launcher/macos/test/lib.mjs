@@ -57,7 +57,9 @@ export function script(name, args, { home, env = {} } = {}) {
 	});
 }
 export const install = (dir, options = {}) => script("install.sh", options.open ? [dir, "--open"] : [dir], options);
-export const uninstall = (id, options) => script("uninstall.sh", [id], options);
+/** As the plugin does when the Pi knows already. */
+export const uninstall = (id, options) => script("uninstall.sh", [id, "--known"], options);
+export const uninstallAndTell = (id, options) => script("uninstall.sh", [id], options);
 
 export const sh = (command, ...args) => {
 	const done = spawnSync(command, args, { encoding: "utf8" });

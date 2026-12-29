@@ -57,9 +57,13 @@ final class Page: NSObject, WKNavigationDelegate {
 		if zoom > 0 { web.pageZoom = min(max(zoom, 0.3), 5) }
 		dialogs.app = app
 		dialogs.view = view
+		downloads.begin = { [weak self] panel, answer in
+			guard let self else { return answer(.cancel) }
+			self.dialogs.begin(panel, { panel.beginSheetModal(for: $0, completionHandler: $1) }, answer)
+		}
 		downloads.failed = { [weak self] name, why in
 			let alert = NSAlert()
-			alert.messageText = "“\(name)” could not be downloaded"
+			alert.messageText = "“\(name)” could not be saved"
 			alert.informativeText = why
 			self?.dialogs.show(alert) { _ in }
 		}
@@ -72,9 +76,12 @@ final class Page: NSObject, WKNavigationDelegate {
 
 	// MARK: - Loading
 
-	func load() { load(start ?? app.url) }
+	func open() {
+		closing = false
+		load(start ?? app.url)
+	}
 
-	/// The app quits: an empty page takes the place of this one, which is told so (`pagehide`) and stops.
+	/// The app quits or goes: an empty page takes the place of this one, which is told so (`pagehide`) and stops.
 	func close() {
 		closing = true
 		timer?.invalidate()

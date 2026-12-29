@@ -139,8 +139,8 @@ struct AppFile {
 	}
 }
 
-/// The app's own folder in Application Support: the start address until it worked, then its SHA-256, and the lock of the
-/// running app.
+/// The app's own folder in Application Support: the start address until it worked, then its SHA-256, where the bundle is,
+/// and the lock of the running app.
 struct AppData {
 	let folder: URL
 
@@ -151,6 +151,8 @@ struct AppData {
 	/// The start address: read trimmed, as every reader does.
 	private var startFile: URL { folder.appending(path: "start") }
 	private var usedFile: URL { folder.appending(path: "used") }
+	/// Where the app's bundle is (Removing.swift).
+	var placeFile: URL { folder.appending(path: "place") }
 
 	/// The start address to open, if there is one that did not work yet. The one that worked last goes: a download
 	/// opened a second time brings it again.

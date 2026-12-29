@@ -9,12 +9,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private var page: Page?
 	private var window: NSWindow?
 	private var signals: [DispatchSourceSignal] = []
+	private var removing = false
+	private var farewell: Farewell?
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		do {
-			guard let file = Bundle.main.url(forResource: "app", withExtension: "json"), let data = try? Data(contentsOf: file)
-			else { throw Refused("This program opens one page of a Pi as an app. A Pi installs it; it does nothing by itself.") }
-			try open(AppFile(data))
+			try open(ownApp())
 		} catch {
 			let alert = NSAlert()
 			alert.messageText = "This app can't be opened"
@@ -54,7 +54,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		window = makeWindow(app, page)
 		NSApp.mainMenu = makeMenu(app.name)
 		show()
-		page.load()
+		page.open()
+		// The bundle may have been moved or renamed since. Apps that went to the Trash and out of it are cleared by the
+		// next one that starts.
+		DispatchQueue.global(qos: .utility).async {
+			Place(of: Bundle.main.bundleURL)?.write(to: data.placeFile)
+			Sweep.run(own: app.id)
+		}
 	}
 
 	private func makeWindow(_ app: AppFile, _ page: Page) -> NSWindow {
@@ -125,6 +131,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 		// The window closed: it asked already.
 		guard page != nil else { return .terminateNow }
+		if removing { return .terminateCancel }
 		if window?.isVisible == true || window?.isMiniaturized == true, !mayEnd() { return .terminateCancel }
 		leave { NSApp.reply(toApplicationShouldTerminate: true) }
 		return .terminateLater
@@ -143,39 +150,64 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	// MARK: - Removing
 
-	/// Asks, then runs uninstall.sh, which ends this process and removes the app with its data.
+	/// Asks, tells the Pi, then runs uninstall.sh, which ends this process and removes the app with its data.
 	@objc private func removeApp(_ sender: Any?) {
-		guard let app else { return }
+		guard let app, let page, !removing else { return }
 		let alert = NSAlert()
-		alert.messageText = "Remove “\(app.name)” from this Mac?"
-		alert.informativeText =
-			"The app, its sign-in here and what it saved here go. Its sign-in stays in the list on the Pi until it is removed there too."
+		alert.messageText = "Remove “\(app.name)”?"
+		alert.informativeText = "\(app.name) is removed from this Mac. What you made in it stays on your Pi."
 		alert.addButton(withTitle: "Remove").hasDestructiveAction = true
 		alert.addButton(withTitle: "Cancel")
 		guard alert.runModal() == .alertFirstButtonReturn else { return }
-		do {
-			// The script is in this program (build.sh), and runs from a folder of its own: the bundle goes meanwhile.
-			let folder = try FileManager.default.url(
-				for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: .temporaryDirectory, create: true)
-			let script = folder.appending(path: "uninstall.sh")
-			try uninstallScript.write(to: script, atomically: true, encoding: .utf8)
-			let shell = Process()
-			shell.executableURL = URL(filePath: "/bin/sh")
-			shell.arguments = ["-c", "sh \"$0/uninstall.sh\" \"$1\" >/dev/null; code=$?; rm -rf \"$0\"; exit $code", folder.path, app.id]
-			shell.currentDirectoryURL = URL(filePath: "/")
-			shell.terminationHandler = { shell in
-				// Still here: it did not work.
-				Task { @MainActor in if shell.terminationStatus != 0 { self.notRemoved() } }
-			}
-			try shell.run()
-		} catch { notRemoved() }
+		removing = true
+		window?.orderOut(nil)
+		page.close()
+		farewell = Farewell(app) { [weak self] told in self?.uninstall(app, told: told) }
 	}
 
-	private func notRemoved() {
-		let alert = NSAlert()
-		alert.messageText = "The app could not be removed"
-		alert.informativeText = "You can move it to the Trash: it is in Applications in your home folder, under Pi Apps."
-		alert.runModal()
+	private func uninstall(_ app: AppFile, told: Bool) {
+		do {
+			// The bundle goes meanwhile, so the script, and this program for a last word, run from a folder of their own.
+			let files = FileManager.default
+			let folder = try files.url(
+				for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: .temporaryDirectory, create: true)
+			try uninstallScript.write(to: folder.appending(path: "uninstall.sh"), atomically: true, encoding: .utf8)
+			if let program = Bundle.main.executableURL { try files.copyItem(at: program, to: folder.appending(path: "pi-app")) }
+			if let icon = Bundle.main.url(forResource: "app", withExtension: "icns") {
+				try? files.copyItem(at: icon, to: folder.appending(path: "app.icns"))
+			}
+			let shell = Process()
+			shell.executableURL = URL(filePath: "/bin/sh")
+			shell.arguments = [
+				"-c",
+				"""
+				if sh "$0/uninstall.sh" "$1" --known >/dev/null; then code=0; else code=1; fi
+				if [ $code = 1 ]; then "$0/pi-app" --say "$2" "$3"; elif [ "$4" = false ]; then "$0/pi-app" --say "$5" "$6"; fi
+				rm -rf "$0"
+				exit $code
+				""",
+				folder.path, app.id,
+				"“\(app.name)” could not be removed",
+				"You can move it to the Trash: it is in Applications in your home folder, under Pi Apps.",
+				"\(told)",
+				"“\(app.name)” is removed from this Mac",
+				"Your Pi could not be told. It still lists the app under Your apps: remove it there too.",
+			]
+			shell.currentDirectoryURL = URL(filePath: "/")
+			shell.terminationHandler = { [weak self] _ in
+				// Still here: it did not work, and the script said so.
+				Task { @MainActor in self?.stay() }
+			}
+			try shell.run()
+		} catch { stay() }
+	}
+
+	/// The app was not removed: it goes on.
+	private func stay() {
+		removing = false
+		farewell = nil
+		show()
+		page?.open()
 	}
 
 	// MARK: - The menu bar

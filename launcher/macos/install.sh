@@ -37,6 +37,9 @@ fail() {
 # Whose bundle $1 is.
 owner() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
 
+# Where the app was when it last started (the launcher's Removing.swift writes it): the person may have moved it.
+moved() { sed -n '3,$p' "$mine/place" 2>/dev/null; }
+
 # The processes of the running app: a running app holds its lock file open.
 running() { lsof -t -- "$mine/lock" 2>/dev/null; }
 
@@ -140,7 +143,7 @@ done
 
 if [ -n "$start" ] || ! diff -r "$target" "$new" >/dev/null 2>&1; then
 	if [ -n "$(running)" ]; then
-		for old in "$apps"/*.app; do
+		for old in "$apps"/*.app "$(moved)"; do
 			if [ "$(owner "$old")" = "$bundle" ]; then closed=$old; fi
 		done
 		quit || fail "The running app could not be closed."
@@ -164,10 +167,10 @@ if [ -n "$start" ] || ! diff -r "$target" "$new" >/dev/null 2>&1; then
 fi
 rm -f "$folder/start"
 
-# The same app under the name it had, or that the person gave it.
+# The same app under the name it had, or where the person put it.
 count=0
 register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-for old in "$apps"/*.app; do
+for old in "$apps"/*.app "$(moved)"; do
 	# shellcheck disable=SC3013 # macOS has it; a comparison of the names would trip over how Unicode writes them
 	if [ "$old" -ef "$target" ] || [ "$(owner "$old")" != "$bundle" ]; then continue; fi
 	"$register" -u "$old" >/dev/null 2>&1
@@ -177,6 +180,12 @@ for old in "$apps"/*.app; do
 done
 # So that Spotlight and Launchpad know it at once.
 "$register" -f "$target" >/dev/null 2>&1
+
+# It notes where it is, and clears what is left of apps that went to the Trash and out of it. That takes the lock.
+rm -f "$lock"
+lock=''
+CFFIXED_USER_HOME=$HOME "$target/Contents/MacOS/pi-app" --installed >/dev/null 2>&1 </dev/null ||
+	echo "What is left of removed apps could not be looked for." >&2
 
 if [ -n "$then_open" ] || [ -n "$closed" ]; then
 	closed=''

@@ -2,60 +2,15 @@
 // for whoever runs it. It takes the screen for some minutes, and removes what it installed.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { after, afterEach, before, test as nodeTest } from "node:test";
+import { after, before } from "node:test";
 import { bundleId, dataOf, folder, frame, install, key, launcher, macos, never, newId, pids, quit, screenshot, sh, temp, tool, ui, uninstall, until } from "./lib.mjs";
 import { startPi } from "./pi.mjs";
+import { APP, click, close, leftovers, made, notice, noSheet, open, other, pi, press, put, sha, sheet, start, test } from "./screen.mjs";
 import { downloadScript, icon, infoPlist } from "./plugin.mjs";
-
-const test = (name, body) =>
-	nodeTest(name, { timeout: 180000 }, async (t) => {
-		try {
-			await body(t);
-		} catch (error) {
-			screenshot("failed");
-			throw error;
-		}
-	});
-const pi = await startPi();
-const other = await startPi({ host: "127.0.0.1" });
-const made = [];
-const sha = (text) => createHash("sha256").update(text).digest("hex");
-const APP = (r) => !/Safari\/|Chrome\//.test(r.agent);
-
-/** Installs an app and opens it; `up`: waits for its page. */
-async function start({ id = newId(), name = "Budget", url = pi.url, open = true, up = true, ...rest } = {}) {
-	made.push(id);
-	const done = await install(folder({ id, name, url, ...rest }), { open });
-	assert.equal(done.code, 0, done.stdout + done.stderr);
-	if (open && up) await until("the page", () => pi.isUp());
-	return { id, path: done.json.app, start: join(dataOf(id), "start"), used: join(dataOf(id), "used") };
-}
-const open = (app) => sh("open", app.path);
-const close = async (app) => {
-	await uninstall(app.id);
-	await until("the page went", () => !pi.isUp());
-};
-const sheet = (id) => ui(id, "get value of static texts of sheet 1 of window 1");
-const press = (id, button) => ui(id, `click button "${button}" of sheet 1 of window 1`);
-const noSheet = (id) => until("no sheet", () => ui(id, "count sheets of window 1") === "0");
-const notice = (id) => ui(id, "get value of static texts of window 1");
-
-/** Clicks an element of the page with the mouse, as a person does. */
-async function click(id, selector, how = "click") {
-	ui(id, "set frontmost to true");
-	const [x, y, height, width] = await pi.page(`const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "center" });
-		const r = e.getBoundingClientRect(); return [r.x + Math.min(r.width / 2, 40), r.y + r.height / 2, innerHeight, innerWidth]`);
-	const f = await until("a window", () => frame(id));
-	const zoom = f.width / width;
-	tool(how, f.x + x * zoom, f.y + f.height - (height - y) * zoom);
-}
-/** Puts HTML into the page. */
-const put = (html) => pi.page(`document.querySelector("#stage").innerHTML = ${JSON.stringify(html)}`);
 
 let catcher;
 let mailBefore;
@@ -75,23 +30,10 @@ before(() => {
 	mailBefore = tool("default", "mailto");
 	console.log("mailto was", mailBefore, "now", tool("default", app, "mailto"), "https", tool("default", "https"));
 });
-// A test that failed leaves nothing for the next one.
-afterEach(async () => {
-	for (const id of made.splice(0)) if (existsSync(dataOf(id)) || pids(id).length) await uninstall(id);
-	Object.assign(pi, { status: 0, startPage: undefined, replaces: true, open: true });
-	await until("the page went", () => !pi.isUp());
-});
 after(async () => {
 	if (mailBefore && mailBefore !== "none") tool("default", mailBefore, "mailto");
 	sh("pkill", "-f", "Catcher.app");
-	await pi.stop();
-	await other.stop();
 });
-
-/** What is left of an app in the person's Library and the system's temporary folders. */
-const leftovers = (id) =>
-	sh("sh", "-c", `find ~/Library "$(getconf DARWIN_USER_CACHE_DIR)" "$(getconf DARWIN_USER_TEMP_DIR)" -name '*${id}*' 2>/dev/null; true`)
-		.out.split("\n").filter((line) => line && !/pi-app-test-/.test(line));
 
 // ---- starting
 
@@ -387,157 +329,6 @@ test("alert, confirm, prompt, and whose they are", async () => {
 	await uninstall(app.id);
 });
 
-test("the file picker", async () => {
-	const app = await start();
-	await put(`<input id=one type=file onchange="this.files[0].text().then((t) => window.picked = this.files[0].name + ':' + t)" oncancel="window.picked = 'cancelled'">`);
-	const file = join(temp(), "Prüfung 1.txt");
-	writeFileSync(file, "what is in it");
-	await click(app.id, "#one");
-	await until("the picker", () => ui(app.id, "count sheets of window 1") !== "0");
-	key(app.id, "g", "command", "shift");
-	await until("the path field", () => ui(app.id, "count sheets of sheet 1 of window 1") !== "0");
-	sh("sh", "-c", `printf %s '${file}' | LC_ALL=en_US.UTF-8 pbcopy`);
-	key(app.id, "a", "command");
-	key(app.id, "v", "command");
-	await until("the path", () => JSON.stringify(ui(app.id, "get value of text fields of sheet 1 of sheet 1 of window 1")).includes("fung"));
-	key(app.id, 36);
-	await until("the path taken", () => ui(app.id, "count sheets of sheet 1 of window 1") === "0");
-	screenshot("file-picker");
-	key(app.id, 36);
-	assert.match((await until("the file", () => pi.page("return window.picked"))).normalize(), /^Prüfung 1\.txt:what is in it$/);
-	await pi.page("window.picked = undefined");
-	await click(app.id, "#one");
-	await until("the picker", () => ui(app.id, "count sheets of window 1") !== "0");
-	// The first Escape can come while the picker still moves in.
-	await until("the picker gone", () => ui(app.id, "count sheets of window 1") === "0" || (key(app.id, 53), false));
-	assert.equal(await until("the answer", () => pi.page("return window.picked")), "cancelled");
-	await close(app);
-});
-
-test("downloads go to the Downloads folder", async () => {
-	const app = await start();
-	const name = `pi-app-test-${app.id}`;
-	const down = (file) => join(homedir(), "Downloads", file);
-	const has = async (file, text) => {
-		await until(file, () => existsSync(down(file)) && readFileSync(down(file), "utf8") === text);
-	};
-	pi.pages["/file"] = (send) => send(200, "text/plain", "one", { "content-disposition": `attachment; filename="${name}.txt"` });
-	pi.pages["/zip"] = (send) => send(200, "application/zip", "zip");
-	pi.pages["/missing"] = (send) => send(404, "text/plain", "not here");
-	pi.pages["/cut"] = (send, response) => {
-		response.writeHead(200, { "content-type": "application/octet-stream", "content-length": "1000000", "content-disposition": `attachment; filename="${name}-cut.bin"` });
-		response.write("x".repeat(5000));
-		setTimeout(() => response.destroy(), 700);
-	};
-	pi.pages["/slow"] = (send, response) => {
-		response.writeHead(200, { "content-type": "application/octet-stream", "content-length": "1000000", "content-disposition": `attachment; filename="${name}-slow.bin"` });
-		response.write("x".repeat(5000));
-	};
-	await put(`<a id=a href="/file">Attachment</a><a id=b href="/plain" download="${name}-ünïcode.html">With download</a>
-		<a id=c href="/zip" download="${name}.tar.gz">Zip</a><button id=d onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['from a blob'])); a.download = '${name}.blob.csv'; a.click()">Blob</button>
-		<a id=e href="data:text/plain,data" download="${name}-data.txt">Data</a><a id=f href="/missing" download="${name}-missing.txt">Missing</a>
-		<a id=g href="/cut">Cut off</a><a id=h href="/slow">Slow</a>
-		<iframe sandbox="allow-scripts allow-downloads" id=w srcdoc="<script>onmessage = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['widget'])); a.download = '${name}-widget.txt'; a.click(); }</script>"></iframe>`);
-	await click(app.id, "#a");
-	await has(`${name}.txt`, "one");
-	console.log("a download's attributes:", sh("xattr", "-l", down(`${name}.txt`)).out.trim());
-	assert.match(sh("xattr", down(`${name}.txt`)).out, /com\.apple\.quarantine/, "marked as downloaded");
-	await click(app.id, "#a");
-	await has(`${name} 2.txt`, "one");
-	await click(app.id, "#b");
-	await until("a name beyond ASCII", () => readdirSync(join(homedir(), "Downloads")).some((file) => file.normalize() === `${name}-ünïcode.html`));
-	await click(app.id, "#c");
-	await has(`${name}.tar.gz`, "zip");
-	await click(app.id, "#d");
-	await has(`${name}.blob.csv`, "from a blob");
-	await click(app.id, "#e");
-	await has(`${name}-data.txt`, "data");
-	await pi.page(`document.querySelector("#w").contentWindow.postMessage("go", "*")`);
-	await has(`${name}-widget.txt`, "widget");
-	await click(app.id, "#f");
-	assert.match(await until("what failed", () => sheet(app.id)), /-missing\.txt.*could not be downloaded.*404/);
-	screenshot("download-failed");
-	press(app.id, "OK");
-	await noSheet(app.id);
-	await click(app.id, "#g");
-	assert.match(await until("what failed", () => sheet(app.id)), /-cut\.bin.*could not be downloaded/);
-	press(app.id, "OK");
-	await noSheet(app.id);
-	assert.ok(!existsSync(down(`${name}-cut.bin`)), "no half file");
-	assert.ok(!existsSync(down(`${name}-missing.txt`)));
-	assert.equal(await pi.page("return location.pathname"), "/view/somewhere-else", "the page stayed");
-	// Quitting asks while one runs; staying keeps it.
-	await click(app.id, "#h");
-	await until("it runs", () => existsSync(down(`${name}-slow.bin`)));
-	key(app.id, "w", "command");
-	await until("the question", () => /still running/.test(ui(app.id, "get value of static texts of windows as string")));
-	screenshot("quit-while-downloading");
-	key(app.id, 53);
-	await never("it quit", () => pids(app.id).length === 0);
-	assert.ok(existsSync(down(`${name}-slow.bin`)));
-	await close(app);
-	assert.ok(!existsSync(down(`${name}-slow.bin`)), "no half file after an uninstall");
-	sh("sh", "-c", `rm -f ~/Downloads/pi-app-test-*`);
-});
-
-test("a sandboxed frame without allow-downloads saves nothing, with a click or without", async () => {
-	const app = await start();
-	const name = `pi-app-test-${app.id}`;
-	const saved = () => readdirSync(join(homedir(), "Downloads")).filter((file) => file.startsWith(name));
-	const attach = (send, file) => send(200, "text/plain", "x", { "content-disposition": `attachment; filename="${name}-${file}.txt"` });
-	const ways = {
-		blob: `const a = document.createElement("a"); a.href = window.URL.createObjectURL(new Blob(["x"])); a.download = "${name}-blob.txt"; a.click()`,
-		data: `const a = document.createElement("a"); a.href = "data:text/plain,x"; a.download = "${name}-data.txt"; a.click()`,
-		link: `const a = document.createElement("a"); a.href = "${pi.origin}/attached-link"; a.click()`,
-		download: `const a = document.createElement("a"); a.href = "${pi.origin}/attached-download"; a.download = "x"; a.click()`,
-		location: `location.href = "${pi.origin}/attached-location"`,
-		frame: `const f = document.createElement("iframe"); f.src = "${pi.origin}/attached-frame"; document.body.append(f)`,
-		top: `top.location.href = "${pi.origin}/attached-top"`,
-		open: `window.open("${pi.origin}/attached-open")`,
-	};
-	for (const way of Object.keys(ways)) pi.pages[`/attached-${way}`] = (send) => attach(send, way);
-	const got = {};
-	// First with allow-downloads: else a frame whose script did not run at all would pass.
-	for (const [sandbox, clicked] of [["allow-scripts allow-downloads", false], ["allow-scripts", false], ["allow-scripts", true]]) {
-		for (const [way, code] of Object.entries(ways)) {
-			// A window opened by a click is the browser's, with its own downloads.
-			if (clicked && way === "open") continue;
-			await put(`<iframe id=w sandbox="${sandbox}" width=400 height=200 srcdoc="${`<button style='width:300px;height:120px' onclick='go()'>go</button><script>function go() { ${code} } onmessage = go</script>`.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></iframe>`);
-			await until("the frame", () => pi.page(`return document.querySelector("#w").contentWindow !== null`));
-			await new Promise((resolve) => setTimeout(resolve, 400));
-			if (clicked) await click(app.id, "#w");
-			else await pi.page(`document.querySelector("#w").contentWindow.postMessage("go", "*")`);
-			await never("nothing", () => false, 1200);
-			for (const file of saved()) {
-				got[`${sandbox.includes("downloads") ? "allowed " : ""}${way}${clicked ? ", clicked" : ""}`] = file;
-				rmSync(join(homedir(), "Downloads", file));
-			}
-		}
-	}
-	console.log("what a sandboxed frame saved:", got);
-	assert.deepEqual(Object.keys(got).filter((way) => !way.startsWith("allowed ")), []);
-	for (const way of ["blob", "data", "link", "download", "location", "frame"]) assert.ok(got[`allowed ${way}`], `with allow-downloads ${way} saves`);
-	assert.equal(await pi.page("return location.pathname"), "/view/somewhere-else");
-	assert.equal(ui(app.id, "count sheets of window 1"), "0", "and nothing is said about it");
-	await close(app);
-});
-
-test("the context menu's Download Linked File works", async () => {
-	const app = await start();
-	const name = `pi-app-test-${app.id}.txt`;
-	pi.pages["/linked"] = (send) => send(200, "text/plain", "linked", { "content-disposition": `attachment; filename="${name}"` });
-	await put(`<a id=a href="/linked">Linked file</a>`);
-	await click(app.id, "#a", "rightclick");
-	await new Promise((resolve) => setTimeout(resolve, 1000));
-	screenshot("context-menu");
-	key(app.id, "Download L");
-	key(app.id, 36);
-	const file = join(homedir(), "Downloads", name);
-	await until("the file", () => existsSync(file) && readFileSync(file, "utf8") === "linked");
-	rmSync(file);
-	await close(app);
-});
-
 // ---- when there is no page
 
 test("the Pi goes and comes back; 502, 503 and 504 count as gone", async () => {
@@ -748,23 +539,6 @@ test("an app that does not answer is ended all the same", async () => {
 	assert.equal(done.json.ok, true, done.stdout);
 	assert.equal(pids(app.id).length, 0);
 	assert.deepEqual(leftovers(app.id), []);
-});
-
-test("Remove This App asks, then removes it", async () => {
-	const app = await start({ name: "Weg damit" });
-	const remove = () => execFile("osascript", ["-e", `tell application "System Events" to tell (first process whose bundle identifier is "${bundleId(app.id)}") to click menu item "Remove This App…" of menu 1 of menu bar item "Weg damit" of menu bar 1`]);
-	const question = () => until("the question", () => /Remove “Weg damit”/.test(ui(app.id, "get value of static texts of windows as string")));
-	ui(app.id, "set frontmost to true");
-	remove();
-	await question();
-	screenshot("remove");
-	assert.match(ui(app.id, "get value of static texts of windows as string"), /list on the Pi until it is removed there too/);
-	key(app.id, 53);
-	await never("removed", () => !existsSync(app.path) || pids(app.id).length === 0);
-	remove();
-	await question();
-	ui(app.id, 'click button "Remove" of (first window whose subrole is "AXDialog")');
-	await until("removed", () => !existsSync(app.path) && pids(app.id).length === 0 && leftovers(app.id).length === 0);
 });
 
 // ---- the one-liner

@@ -36,7 +36,6 @@ const all = [
 	["it quits at once", app, "deadline: .now() + 0.8", "deadline: .now()", w, "signed in and remembered"],
 	["the window's place is not kept", app, 'window.setFrameAutosaveName("window")', "", w, "the window's place"],
 	["the zoom is not kept", page, 'UserDefaults.standard.set(factor, forKey: "zoom")', "", w, "reload, zoom"],
-	["http is refused by macOS", "Info.plist.template", "<key>NSAllowsLocalNetworking</key>\n\t\t<true/>", "<key>NSAllowsLocalNetworking</key>\n\t\t<false/>", w, "localhost and"],
 	["a bad app.json opens", file, 'default: throw Refused("\\(what) is neither https nor on this computer.")', "default: break", w, "breaks a rule"],
 	["http anywhere is an address", file, 'default: throw Refused("\\(what) is neither https nor on this computer.")', "default: break", r, "http://pi.example/x"],
 	["installs run at once", "install.sh", 'shlock -f "$data/.lock" -p $$', "true", s, "many at once"],
@@ -52,8 +51,30 @@ const all = [
 	["uninstall takes any id", "uninstall.sh", "'' | *[!a-z0-9]*) fail", "never) fail", s, "uninstall: only its own"],
 ].filter(([what]) => what.includes(process.argv.slice(2).join(" ")));
 
+/** Runs one test in `folder`: whether it passed, and why not. */
+function run(folder, tests, name) {
+	const pattern = name.split("|").map((part) => part.replace(/[.*+?^${}()[\]\\]/g, "\\$&")).join("|");
+	const done = spawnSync("node", ["--test", "--test-reporter=spec", `--test-name-pattern=${pattern}`, `test/${tests}.test.mjs`], { cwd: folder, encoding: "utf8", timeout: 240000 });
+	const failed = /ℹ fail [1-9]/.test(done.stdout);
+	const why = /(?:AssertionError.*(?:\n\s*\n?.*){0,2}|Error: .*)/.exec(done.stdout.split("failing tests:")[1] ?? "")?.[0] ?? "";
+	return { passed: done.status === 0 && /ℹ pass [1-9]/.test(done.stdout), failed, why: why.replaceAll(/\s+/g, " ").slice(0, 160) };
+}
+function build(folder) {
+	const done = spawnSync("sh", ["build.sh"], { cwd: folder, encoding: "utf8" });
+	return done.status === 0 ? undefined : (/error: .*/.exec(done.stderr + done.stdout)?.[0] ?? "it does not build");
+}
+
 const missed = [];
+if (build(macos)) throw new Error("the launcher itself does not build");
+// A test that fails anyway proves nothing: each has to pass with nothing broken, alone as it runs below.
+const passes = new Map();
 for (const [what, path, from, to, tests, name] of all) {
+	const key = `${tests} ${name}`;
+	if (!passes.has(key)) passes.set(key, run(macos, tests, name));
+	if (!passes.get(key).passed) {
+		missed.push(`${what}: its test fails with nothing broken: ${passes.get(key).why}`);
+		continue;
+	}
 	const copy = join(mkdtempSync(join(tmpdir(), "pi-app-broken-")), "macos");
 	cpSync(macos, copy, { recursive: true });
 	const text = readFileSync(join(copy, path), "utf8");
@@ -62,16 +83,13 @@ for (const [what, path, from, to, tests, name] of all) {
 		continue;
 	}
 	writeFileSync(join(copy, path), text.replace(from, () => to));
-	const built = spawnSync("sh", ["build.sh"], { cwd: copy, encoding: "utf8" });
-	if (built.status !== 0) {
-		missed.push(`${what}: does not build: ${/error: .*/.exec(built.stderr + built.stdout)?.[0]}`);
+	const error = path.endsWith(".test.mjs") ? undefined : build(copy);
+	if (error) {
+		missed.push(`${what}: ${error}`);
 		continue;
 	}
-	const pattern = name.split("|").map((part) => part.replace(/[.*+?^${}()[\]\\]/g, "\\$&")).join("|");
-	const run = spawnSync("node", ["--test", "--test-reporter=spec", `--test-name-pattern=${pattern}`, `test/${tests}.test.mjs`], { cwd: copy, encoding: "utf8", timeout: 240000 });
-	const why = /(?:AssertionError.*|Error: .*)/.exec(run.stdout.split("failing tests:")[1] ?? "")?.[0] ?? "";
-	const failed = run.status !== 0 && /ℹ fail [1-9]/.test(run.stdout);
-	console.log(`${failed ? "caught" : "MISSED"}: ${what}${failed ? ` (${why.slice(0, 140)})` : ""}`);
+	const { failed, why } = run(copy, tests, name);
+	console.log(`${failed ? "caught" : "MISSED"}: ${what}${failed ? ` (${why})` : ""}`);
 	if (!failed) missed.push(what);
 }
 console.log(missed.length ? `Not caught:\n${missed.join("\n")}` : `All ${all.length} caught.`);

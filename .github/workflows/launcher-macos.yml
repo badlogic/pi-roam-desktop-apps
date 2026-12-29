@@ -29,7 +29,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["macos-15", "macos-26", "macos-15-intel"]' || '["macos-15"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       # One compiler on every runner, so the launcher does not change with GitHub's image.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -60,6 +60,14 @@ jobs:
         timeout-minutes: 18
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node --test --test-reporter=spec test/window.test.mjs
+      - name: Files
+        timeout-minutes: 12
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test --test-reporter=spec test/files.test.mjs
+      - name: Removing
+        timeout-minutes: 12
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test --test-reporter=spec test/removing.test.mjs
       - name: What Gatekeeper says
         timeout-minutes: 3
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

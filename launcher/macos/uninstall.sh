@@ -1,9 +1,12 @@
 #!/bin/sh
-# uninstall.sh <id>: closes the app with this id and removes it with everything it saved on this Mac.
+# uninstall.sh <id> [--known | --left]: closes the app with this id and removes it with everything it saved on this Mac.
+#
+#   --known  the Pi knows already; without it the app tells the Pi first, which ends its sign-in ("told" in the answer)
+#   --left   only what is left of an app that is gone: does nothing while its bundle is there or it runs
 #
 # Runs from a temporary copy, never from the app's bundle, which goes. "Remove This App" in the app's menu runs it too:
-# build.sh puts it into the launcher. The last line of the output is JSON: {"ok":true,"app":"<path it had>"}, null when
-# it was not there, or {"ok":false,"error":"<why>"}. Exit 0 or 1.
+# build.sh puts it into the launcher. The last line of the output is JSON: {"ok":true,"app":"<path it had>","told":true},
+# app null when it was not there, told missing with an option, or {"ok":false,"error":"<why>"}. Exit 0 or 1.
 
 set -u
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -35,6 +38,9 @@ fail() {
 
 owner() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
 
+# Where the app was when it last started (the launcher's Removing.swift writes it): the person may have moved it.
+moved() { sed -n '3,$p' "$mine/place" 2>/dev/null; }
+
 running() { lsof -t -- "$mine/lock" 2>/dev/null; }
 
 quit() {
@@ -57,7 +63,12 @@ id=${1:-}
 case $id in
 	'' | *[!a-z0-9]*) fail "That is not an app's id." ;;
 esac
-if [ $# -ne 1 ] || [ ${#id} -lt 10 ] || [ ${#id} -gt 32 ]; then fail "That is not an app's id."; fi
+option=${2:-}
+case $#$option in
+	1 | 2--known | 2--left) ;;
+	*) fail "Usage: uninstall.sh <id> [--known | --left]" ;;
+esac
+if [ ${#id} -lt 10 ] || [ ${#id} -gt 32 ]; then fail "That is not an app's id."; fi
 if [ "$(uname -s)" != Darwin ]; then fail "This is for a Mac."; fi
 if [ "$(id -u)" -eq 0 ]; then fail "Run this as the person the app is installed for, not as root."; fi
 case ${HOME:-} in
@@ -79,19 +90,52 @@ until mkdir -p "$data" && shlock -f "$data/.lock" -p $$; do
 done
 lock=$data/.lock
 
+told=''
+found=''
+for old in "$apps"/*.app "$(moved)"; do
+	if [ "$(owner "$old")" = "$bundle" ]; then
+		found=$old
+		break
+	fi
+done
+if [ "$option" = --left ] && { [ -n "$found" ] || [ -n "$(running)" ]; }; then
+	printf '{"ok":true,"app":null}\n'
+	exit 0
+fi
+if [ -z "$option" ]; then
+	told=false
+	if [ -n "$found" ]; then
+		# The app writes its sign-in to the disk as it quits, and its program reads it there.
+		quit || fail "The running app could not be closed."
+		CFFIXED_USER_HOME=$HOME "$found/Contents/MacOS/pi-app" --tell-removed >/dev/null 2>&1 </dev/null &
+		child=$!
+		tries=0
+		# It gives up after five seconds by itself.
+		while kill -0 $child 2>/dev/null; do
+			tries=$((tries + 1))
+			if [ "$tries" -eq 80 ]; then kill -s KILL $child 2>/dev/null; fi
+			sleep 0.1
+		done
+		if wait $child 2>/dev/null; then told=true; fi
+	fi
+fi
+
 # Out of its place first, so that nobody starts it again meanwhile.
 register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 app=''
-for old in "$apps"/*.app; do
+count=0
+for old in "$apps"/*.app "$(moved)"; do
 	if [ "$(owner "$old")" != "$bundle" ]; then continue; fi
 	if [ -z "$work" ]; then
+		mkdir -p "$apps"
 		work=$(mktemp -d "$apps/.new-XXXXXX") || fail "The app's folder can't be written to."
 		# What macOS remembers of its use of the microphone and the camera.
 		tccutil reset All "$bundle" >/dev/null 2>&1
 	fi
-	mv "$old" "$work/" || fail "The app could not be removed."
+	count=$((count + 1))
+	mv "$old" "$work/$count.app" || fail "The app could not be removed."
 	"$register" -u "$old" >/dev/null 2>&1
-	app=$old
+	if [ -z "$app" ]; then app=$old; fi
 done
 
 quit || fail "The running app could not be closed."
@@ -117,8 +161,5 @@ while :; do
 	sleep 0.2
 done
 
-if [ -n "$app" ]; then
-	printf '{"ok":true,"app":"%s"}\n' "$(json "$app")"
-else
-	printf '{"ok":true,"app":null}\n'
-fi
+if [ -n "$app" ]; then app="\"$(json "$app")\""; else app=null; fi
+printf '{"ok":true,"app":%s%s}\n' "$app" "${told:+,\"told\":$told}"
