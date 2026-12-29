@@ -55,7 +55,9 @@ Nothing is downloaded at run time from anywhere but the Pi. Nothing changes in P
   nothing opens. Frames inside the page are the page's business.
 - Page dialogs (alert, confirm, prompt), file pickers, downloads (to the Downloads folder), and microphone and camera
   prompts for the app's own origin work.
-- Reload (F5, Ctrl+R, Cmd+R) and zoom work. The page's process ended, or the Pi not reachable: a plain page of the
+- Reload (F5; Cmd+R on a Mac; Ctrl+R on Windows only when the page did not take it: a terminal in the page needs it for its
+  history) and zoom work. A first page the Pi redirects to another origin shows a notice of the launcher's own naming that host,
+  never an empty window. The page's process ended, or the Pi not reachable: a plain page of the
   launcher's own says so with Try again; it tries again by itself every few seconds while not reachable. A 502, 503 or 504 for the
   top page is not reachable too: a proxy in front of a stopped Pi.
 - "Remove this app..." in the window's menu (Windows: the system menu; Mac: the app's menu) asks, then uninstalls it from this
@@ -109,7 +111,11 @@ One POSIX shell script, `launcher/macos/install.sh`, does the install on both wa
 (`install.sh <folder> [--open]`) holding `pi-app`, `Info.plist`, `app.icns`, `app.json` and optionally `start`, builds the bundle
 beside its place, signs it ad hoc (`codesign --force --sign -`), and moves it there in one step; the same id again replaces
 its own bundle, also under a changed name; another bundle of that name gives ` (2)`. `uninstall.sh <id>` quits and removes it with its
-data. Both answer the same line of JSON as on Windows (`"app":"<path>"` in place of `shortcuts`).
+data. Both answer the same line of JSON as on Windows (`"app":"<path>"` in place of `shortcuts`; `null` when there was nothing to remove).
+
+The Terminal command's script is `launcher/macos/download.sh.template`: a line each for `{{install.sh}}`, `{{pi-app}}`,
+`{{Info.plist}}`, `{{app.icns}}`, `{{app.json}}` and `{{start}}`, which the server fills with the file's base64 (`start` empty for
+none). No name or address is in it as text, so nothing needs quoting for a shell.
 
 ### Both ways, both systems
 
