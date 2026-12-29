@@ -64,9 +64,12 @@ test("the Pi can't be told: the app goes all the same, and says so", async () =>
 		const last = await until(`the last word (${sh("pgrep", "-fl", "--", "--say").out.trim()})`, () => said());
 		assert.match(last, /“Budget” is removed from this Mac[^]*could not be told[^]*may still be listed in Your apps/);
 		if (what === "no answer") screenshot("not-told");
-		const [x, y, w, h] = tool("find", speaker(), "OK").split(" ").map(Number);
-		tool("click", x + w / 2, y + h / 2);
-		await until("the last word read", () => !speaker());
+		await until("the last word read", () => {
+			if (!speaker()) return true;
+			const [x, y, w, h] = tool("find", speaker(), "OK").split(" ").map(Number);
+			tool("click", x + w / 2, y + h / 2);
+			return false;
+		});
 		delete pi.pages[REMOVED];
 		Object.assign(pi, { status: 0, first: undefined });
 		await until("nothing left", () => leftovers(app.id).length === 0);
@@ -238,8 +241,7 @@ test("the sweep touches nothing it does not know", async () => {
 	process.kill(pids(running.id)[0], "SIGTERM");
 	await until("gone", () => !pi.isUp());
 	await sweep(by);
-	const [disk, number, path] = readFileSync(join(dataOf(running.id), "place"), "utf8").split("\n");
-	console.log("left:", disk, number, path, sh("sh", "-c", `ls -ld "/.vol/$(stat -f %d ~)/${number}"; mdfind "kMDItemCFBundleIdentifier == '${bundleId(running.id)}'"; echo mdfind; lsof +L1 | grep -i running; ls ~/Applications/Pi\\ Apps`).out);
+	console.log("a sweep says:", sh(join(by.path, "Contents/MacOS/pi-app"), "--installed").out);
 	await until("swept", () => leftovers(running.id).length === 0);
 	for (const name of Object.keys(mine)) rmSync(join(root, name), { recursive: true });
 	assert.ok(statSync(third.path).isDirectory());

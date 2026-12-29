@@ -58,11 +58,6 @@ final class Farewell: NSObject, WKNavigationDelegate {
 		if !own, action.targetFrame?.isMainFrame != false { end("the Pi sent it to another site") }
 	}
 
-	/// For whoever reads what uninstall.sh wrote.
-	private func note(_ what: String) { fputs("Telling the Pi: \(what)\n", stderr) }
-	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { note("started") }
-	func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { note("the page is here") }
-
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
 		end(error.localizedDescription)
 	}
@@ -129,13 +124,13 @@ enum Sweep {
 		let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
 		for id in names where id != own && isID(id) && !installed.contains(id) {
 			let data = AppData(id: id)
-			// No note of where it was: nothing to be sure of.
-			guard let place = Place(in: data.placeFile) else { continue }
-			// Its disk is not here now, and it may be on it.
-			guard let disk = disks[place.disk] else { continue }
-			if place.isThere(on: disk) || owner(place.path) == AppFile.bundlePrefix + id { continue }
-			if isKnownElsewhere(AppFile.bundlePrefix + id) { continue }
-			_ = uninstall([id, "--left"])
+			func note(_ what: String) { fputs("What is left of \(id): \(what)\n", stderr) }
+			// Without a note of where it was there is nothing to be sure of.
+			guard let place = Place(in: data.placeFile) else { note("kept, where it was is not known"); continue }
+			guard let disk = disks[place.disk] else { note("kept, its disk is not here"); continue }
+			if place.isThere(on: disk) || owner(place.path) == AppFile.bundlePrefix + id { note("kept, it is still there"); continue }
+			if isKnownElsewhere(AppFile.bundlePrefix + id) { note("kept, there is another copy"); continue }
+			note(uninstall([id, "--left"]) ? "cleared, unless it runs" : "could not be cleared")
 		}
 	}
 
@@ -180,6 +175,8 @@ enum Sweep {
 	private static func output(_ path: String, _ arguments: [String], input: String = "") -> String? {
 		let process = Process()
 		let (inlet, outlet) = (Pipe(), Pipe())
+		// A program that ends before it read everything must not end this one.
+		signal(SIGPIPE, SIG_IGN)
 		process.executableURL = URL(filePath: path)
 		process.arguments = arguments
 		(process.standardInput, process.standardOutput, process.standardError) = (inlet, outlet, FileHandle.nullDevice)

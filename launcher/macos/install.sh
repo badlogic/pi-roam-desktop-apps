@@ -184,7 +184,7 @@ done
 # It notes where it is, and clears what is left of apps that went to the Trash and out of it. That takes the lock.
 rm -f "$lock"
 lock=''
-CFFIXED_USER_HOME=$HOME "$target/Contents/MacOS/pi-app" --installed >/dev/null 2>&1 </dev/null ||
+CFFIXED_USER_HOME=$HOME "$target/Contents/MacOS/pi-app" --installed >&2 </dev/null ||
 	echo "What is left of removed apps could not be looked for." >&2
 
 if [ -n "$then_open" ] || [ -n "$closed" ]; then
