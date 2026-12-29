@@ -21,7 +21,12 @@ async function remove(app, name, button = "Remove") {
 }
 const gone = (app) => !existsSync(app.path) && pids(app.id).length === 0 && !existsSync(dataOf(app.id));
 /** The last word of an app that is gone: a process of its program, without a bundle. */
-const said = () => sh("osascript", "-e", 'with timeout of 5 seconds\ntell application "System Events" to get value of static texts of window 1 of (first process whose name is "pi-app" and bundle identifier is missing value)\nend timeout');
+const lastWord = (what) => {
+	const pid = sh("pgrep", "-f", "pi-app --say").out.trim().split("\n").at(-1);
+	if (!pid) return { code: 1, out: "" };
+	return sh("osascript", "-e", `with timeout of 5 seconds\ntell application "System Events" to tell (first process whose unix id is ${pid}) to ${what}\nend timeout`);
+};
+const said = () => lastWord("get value of static texts of window 1");
 const signedIn = async (secret, more = {}) => {
 	pi.open = false;
 	pi.removed = [];
@@ -32,7 +37,7 @@ test("Remove This App asks once, tells the Pi, and leaves nothing", async () => 
 	const app = await signedIn("goodbye", { name: "Weg & damit" });
 	await remove(app, "Weg & damit", "Cancel");
 	await never("removed", () => !existsSync(app.path) || pids(app.id).length === 0 || pi.count(REMOVED) > 0);
-	const text = await remove(app, "Weg & damit", undefined);
+	const text = await remove(app, "Weg & damit", null);
 	assert.match(text, /Weg & damit is removed from this Mac\. What you made in it stays on your Pi\./);
 	screenshot("remove");
 	const [session] = pi.signedIn;
@@ -63,7 +68,7 @@ test("the Pi can't be told: the app goes all the same, and says so", async () =>
 		const last = await until("the last word", () => said().code === 0 && said().out);
 		assert.match(last, /“Budget” is removed from this Mac.*could not be told.*Your apps/);
 		if (what === "no answer") screenshot("not-told");
-		sh("osascript", "-e", 'tell application "System Events" to click button 1 of window 1 of (first process whose name is "pi-app" and bundle identifier is missing value)');
+		lastWord("click button 1 of window 1");
 		await until("the last word read", () => said().code !== 0);
 		delete pi.pages[REMOVED];
 		Object.assign(pi, { status: 0, first: undefined });
@@ -77,7 +82,7 @@ test("uninstall.sh tells the Pi with the app's sign-in, unless it is known", asy
 		const app = await signedIn(`script${runs}`);
 		if (!runs) await quit(app.id);
 		const done = await uninstallAndTell(app.id);
-		assert.deepEqual(done.json, { ok: true, app: app.path, told: true }, `while it ${runs ? "runs" : "does not run"}`);
+		assert.deepEqual(done.json, { ok: true, app: app.path, told: true }, `while it ${runs ? "runs" : "does not run"}: ${done.stderr}`);
 		assert.equal(pi.removed.length, 1);
 		assert.ok(gone(app));
 		await until("nothing left", () => leftovers(app.id).length === 0);
@@ -232,7 +237,8 @@ test("the sweep touches nothing it does not know", async () => {
 	for (const name of Object.keys(mine)) assert.ok(existsSync(join(root, name, "keep")), name);
 	assert.ok(existsSync(join(folder, "keep")), "never through a link");
 	assert.ok(existsSync(dataOf(running.id)) && pids(running.id).length === 1, "an app that runs");
-	await quit(running.id);
+	// It can't be asked by its id: macOS finds no app of it any more.
+	process.kill(pids(running.id)[0], "SIGTERM");
 	await until("gone", () => !pi.isUp());
 	await sweep(by);
 	assert.deepEqual(leftovers(running.id), []);

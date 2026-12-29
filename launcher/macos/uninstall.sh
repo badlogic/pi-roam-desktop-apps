@@ -107,7 +107,7 @@ if [ -z "$option" ]; then
 	if [ -n "$found" ]; then
 		# The app writes its sign-in to the disk as it quits, and its program reads it there.
 		quit || fail "The running app could not be closed."
-		CFFIXED_USER_HOME=$HOME "$found/Contents/MacOS/pi-app" --tell-removed >/dev/null 2>&1 </dev/null &
+		CFFIXED_USER_HOME=$HOME "$found/Contents/MacOS/pi-app" --tell-removed >&2 </dev/null &
 		child=$!
 		tries=0
 		# It gives up after five seconds by itself.

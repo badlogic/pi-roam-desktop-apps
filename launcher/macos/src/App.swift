@@ -162,7 +162,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		removing = true
 		window?.orderOut(nil)
 		page.close()
-		farewell = Farewell(app) { [weak self] told in self?.uninstall(app, told: told) }
+		farewell = Farewell(app) { [weak self] why in self?.uninstall(app, told: why == nil) }
 	}
 
 	private func uninstall(_ app: AppFile, told: Bool) {

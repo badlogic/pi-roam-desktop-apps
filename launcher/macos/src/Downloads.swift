@@ -125,10 +125,19 @@ final class Downloads: NSObject, WKDownloadDelegate {
 			name: Notification.Name("com.apple.DownloadFileFinished"), object: target.path)
 	}
 
+	/// WebKit calls a full disk "cancelled", which nobody understands.
+	private static func reason(_ error: any Error, _ saving: Saving) -> String {
+		guard (error as NSError).code == NSURLErrorCancelled else { return error.localizedDescription }
+		let room = saving.folder.flatMap { try? $0.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity }
+		let progress = saving.download.progress
+		let missing = max(progress.totalUnitCount - progress.completedUnitCount, 1 << 20)
+		return room.map { Int64($0) < missing } == true ? "There is not enough room on the disk." : "It was cut off."
+	}
+
 	func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
 		// Cancelled in the panel: no longer among those running.
 		guard let saving = running.removeValue(forKey: ObjectIdentifier(download)) else { return }
+		failed(saving.target?.lastPathComponent ?? "The file", Self.reason(error, saving))
 		if let folder = saving.folder { try? FileManager.default.removeItem(at: folder) }
-		failed(saving.target?.lastPathComponent ?? "The file", error.localizedDescription)
 	}
 }

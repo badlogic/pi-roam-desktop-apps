@@ -39,7 +39,10 @@ if arguments.count == 2, arguments[1] == "--tell-removed" {
 	MainActor.assumeIsolated {
 		guard let app = try? ownApp() else { exit(1) }
 		NSApplication.shared.setActivationPolicy(.prohibited)
-		let farewell = Farewell(app) { exit($0 ? 0 : 1) }
+		let farewell = Farewell(app) { why in
+			if let why { fputs("The Pi could not be told: \(why)\n", stderr) }
+			exit(why == nil ? 0 : 1)
+		}
 		withExtendedLifetime(farewell) { NSApplication.shared.run() }
 	}
 }

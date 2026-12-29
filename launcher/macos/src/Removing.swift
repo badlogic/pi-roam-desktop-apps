@@ -13,10 +13,11 @@ final class Farewell: NSObject, WKNavigationDelegate {
 	private let web: WKWebView
 	private let origin: Origin
 	private var watch: NSKeyValueObservation?
-	private var done: ((Bool) -> Void)?
+	/// Why the Pi was not told, never with an address; nil once it was.
+	private var done: ((String?) -> Void)?
 
 	/// Asks the Pi of `app`; `done` is called once, after `seconds` at most.
-	init(_ app: AppFile, seconds: TimeInterval = 5, done: @escaping (Bool) -> Void) {
+	init(_ app: AppFile, seconds: TimeInterval = 5, done: @escaping (String?) -> Void) {
 		let configuration = WKWebViewConfiguration()
 		configuration.websiteDataStore = .default()
 		web = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
@@ -28,23 +29,23 @@ final class Farewell: NSObject, WKNavigationDelegate {
 		watch = web.observe(\.url) { [weak self] _, _ in
 			MainActor.assumeIsolated {
 				switch self?.web.url?.fragment() {
-				case "done": self?.end(true)
-				case "failed": self?.end(false)
+				case "done": self?.end(nil)
+				case "failed": self?.end("the Pi did not take it")
 				default: break
 				}
 			}
 		}
 		Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-			MainActor.assumeIsolated { self?.end(false) }
+			MainActor.assumeIsolated { self?.end("no answer in \(Int(seconds)) seconds") }
 		}
 		web.load(URLRequest(url: URL(string: app.origin.text + "/_pi-roam/sign-in/desktop-app/removed")!, timeoutInterval: seconds))
 	}
 
-	private func end(_ told: Bool) {
+	private func end(_ why: String?) {
 		watch = nil
 		web.navigationDelegate = nil
 		web.stopLoading()
-		done?(told)
+		done?(why)
 		done = nil
 	}
 
@@ -54,14 +55,14 @@ final class Farewell: NSObject, WKNavigationDelegate {
 	) {
 		let own = action.request.url.flatMap(Origin.init) == origin
 		decisionHandler(own ? .allow : .cancel)
-		if !own, action.targetFrame?.isMainFrame != false { end(false) }
+		if !own, action.targetFrame?.isMainFrame != false { end("the Pi sent it to another site") }
 	}
 
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-		end(false)
+		end(error.localizedDescription)
 	}
-	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { end(false) }
-	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { end(false) }
+	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { end(error.localizedDescription) }
+	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { end("its page ended") }
 }
 
 // MARK: - Where a bundle is

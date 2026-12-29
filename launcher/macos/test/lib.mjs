@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { icon, infoPlist } from "./plugin.mjs";
 
@@ -133,7 +133,8 @@ export const frame = (id) => {
 let shot = 0;
 export function screenshot(name) {
 	mkdirSync(shots, { recursive: true });
-	sh("screencapture", "-x", join(shots, `${String(++shot).padStart(2, "0")}-${name}.png`));
+	const file = basename(process.argv[1] ?? "").split(".")[0];
+	sh("screencapture", "-x", join(shots, `${file}-${String(++shot).padStart(2, "0")}-${name}.png`));
 }
 
 export async function quit(id) {

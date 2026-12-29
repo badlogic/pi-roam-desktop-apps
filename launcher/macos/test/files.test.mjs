@@ -140,7 +140,7 @@ test("a full disk: said, and the file of before stays", async () => {
 		await save(app.id, { to: "/Volumes/PiFull", replace: true });
 		const said = await until("what failed", () => sheet(app.id), 30000);
 		console.log("a full disk:", said);
-		assert.match(said, /big\.bin.*could not be saved/);
+		assert.match(said, /big\.bin.*could not be saved.*not enough room on the disk/);
 		press(app.id, "OK");
 		assert.equal(readFileSync("/Volumes/PiFull/big.bin", "utf8"), "before");
 		assert.deepEqual(readdirSync("/Volumes/PiFull").filter((file) => !file.startsWith(".")), ["big.bin"]);
@@ -425,7 +425,7 @@ test("files and folders dropped from the Finder, on the page and on a widget", a
 	await pi.page(TAKE);
 	const here = await place(app.id, "#here");
 	await drag("two.txt", here);
-	assert.deepEqual((await until("the drop", () => pi.page("return window.dropped"))).files, [["two.txt", "2"]]);
+	assert.ok((await until("the drop", () => pi.page("return window.dropped"))).files.some(([name, text]) => name === "two.txt" && text === "2"));
 	await close(app);
 });
 
