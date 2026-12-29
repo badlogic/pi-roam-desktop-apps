@@ -6,16 +6,16 @@ import { DownloadIcon, RowNote, TaskAltIcon, useMessages } from "@earendil-works
 import { useEffect, useRef } from "react";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
-import type { AppSystem, Handed } from "./own.ts";
+import type { AppSystem, HandedApp } from "./own.ts";
 
-/** What was handed over (see the file's head); `again` asks for a download once more. */
+/** What was handed over (see the file's head); `again` asks for a download or a command once more. */
 export function HandedOver({
 	handed,
 	system,
 	again,
 	pending,
 }: {
-	readonly handed: Handed;
+	readonly handed: HandedApp;
 	readonly system: AppSystem;
 	readonly again: () => void;
 	readonly pending: boolean;
@@ -74,6 +74,15 @@ export function HandedOver({
 					</CopyButton>
 					<RowNote>{t("macCommandLine")}</RowNote>
 					<RowNote>{t("macNotPassedOn")}</RowNote>
+					<Button
+						className={styles.again}
+						data-desktop-apps-again=""
+						hierarchy="secondary"
+						onClick={again}
+						pending={pending}
+					>
+						{t("newCommand")}
+					</Button>
 				</>
 			) : null}
 		</section>

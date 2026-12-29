@@ -2,7 +2,7 @@
 // its own on the computer, which is removed whatever happens: an app's start address lies in it. What depends on the app
 // is in files; the command holds only the folder and the app's id.
 
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { APP_ID } from "./app-file.ts";
@@ -10,15 +10,18 @@ import { messages } from "./messages.ts";
 import type { AppSystem } from "./own.ts";
 import { refused, Unsure } from "./said-error.ts";
 
-/** Why a command failed, as a computer's connection says it. */
-type ExecutionError = Extract<Awaited<ReturnType<ExecutionEnv["exec"]>>, { readonly ok: false }>["error"];
-
 /** The lowest macOS the Mac launcher runs on. */
 const MINIMUM_MACOS = 14;
 
-/** How long a question to a computer may take, and an install or its removal, in seconds. */
-const ASK_SECONDS = 20;
-const INSTALL_SECONDS = 180;
+/**
+ * How long a computer may take, in milliseconds: for a short question, for one file, for a launcher's run, and for
+ * tidying up after it. One that is switched off while it is asked answers nothing and says nothing.
+ */
+export const DEADLINES = { ask: 20_000, file: 120_000, launcher: 180_000, tidy: 10_000 };
+type Deadlines = typeof DEADLINES;
+
+/** How much longer than the command itself its answer may be on the way. */
+const ANSWER_MS = 5_000;
 
 /** The most of a launcher's output that is read: its answer is the last line. */
 const ANSWER_MAX = 64 * 1024;
@@ -32,9 +35,9 @@ export type SystemFound =
 	| { readonly kind: "old"; readonly version: string };
 
 /** What the computer behind `host` runs. */
-export async function findSystem(host: MachineHost, context: Context): Promise<SystemFound> {
+export async function findSystem(host: MachineHost, context: Context, deadlines = DEADLINES): Promise<SystemFound> {
 	if (host.platform === "windows") return { kind: "windows" };
-	const { out } = await run(host.env, ["/bin/sh", "-c", "uname -s; sw_vers -productVersion"], ASK_SECONDS, context);
+	const { out } = await run(host.env, ["/bin/sh", "-c", "uname -s; sw_vers -productVersion"], deadlines.ask, context);
 	const [system, version = ""] = out.trim().split("\n");
 	if (system !== "Darwin") return { kind: "none" };
 	return Number.parseInt(version, 10) >= MINIMUM_MACOS ? { kind: "macos" } : { kind: "old", version };
@@ -50,13 +53,14 @@ export function installOn(
 	files: Files,
 	secret: string,
 	context: Context,
+	deadlines = DEADLINES,
 ): Promise<void> {
-	return inFolder(host, system, files, context, async (folder) => {
+	return inFolder(host, system, files, context, deadlines, async (folder) => {
 		const command =
 			system === "windows"
 				? [`${folder}\\pi-app.exe`, "--install", folder]
 				: ["/bin/sh", `${folder}/install.sh`, folder];
-		await launcher(host.env, command, secret, context);
+		await launcher(host.env, command, secret, context, deadlines);
 	});
 }
 
@@ -67,14 +71,15 @@ export function uninstallOn(
 	files: Files,
 	app: string,
 	context: Context,
+	deadlines = DEADLINES,
 ): Promise<void> {
 	if (!APP_ID.test(app)) throw new Error("desktop-apps: no app's id");
-	return inFolder(host, system, files, context, async (folder) => {
+	return inFolder(host, system, files, context, deadlines, async (folder) => {
 		const command =
 			system === "windows"
-				? [`${folder}\\pi-app.exe`, "--uninstall", app]
-				: ["/bin/sh", `${folder}/uninstall.sh`, app];
-		await launcher(host.env, command, "", context);
+				? [`${folder}\\pi-app.exe`, "--uninstall", app, "--known"]
+				: ["/bin/sh", `${folder}/uninstall.sh`, app, "--known"];
+		await launcher(host.env, command, "", context, deadlines);
 	});
 }
 
@@ -84,6 +89,7 @@ async function inFolder(
 	system: AppSystem,
 	files: Files,
 	context: Context,
+	deadlines: Deadlines,
 	work: (folder: string) => Promise<void>,
 ): Promise<void> {
 	const { env } = host;
@@ -93,31 +99,60 @@ async function inFolder(
 		system === "windows"
 			? `${host.uploads.replace(/[\\/][^\\/]+$/, "")}\\badlogic.desktop-apps`
 			: `${host.home}/Library/Caches/badlogic.desktop-apps`;
-	const folder = `${root}${slash}${crypto.randomUUID()}`;
+	const name = crypto.randomUUID();
+	const folder = `${root}${slash}${name}`;
 	try {
 		if (system === "windows") {
-			await done(env.createDir(folder, { recursive: true }, context));
+			done(await within(deadlines.ask, context, (ctx) => env.createDir(folder, { recursive: true }, ctx)));
 		} else {
 			// Files are written readable for everyone, so the folder has to be closed first.
 			const made = ["/bin/sh", "-c", 'umask 077 && mkdir -p "$1"', "sh", folder];
-			const { code, out } = await run(env, made, ASK_SECONDS, context);
+			const { code, out } = await run(env, made, deadlines.ask, context);
 			if (code !== 0) throw new Error(`no folder: ${out.trim()}`);
 		}
-		await removeOld(env, root, context);
-		for (const [name, bytes] of files) await done(env.writeFile(`${folder}${slash}${name}`, bytes, context));
+		await removeOld(env, root, name, context, deadlines);
+		for (const [file, bytes] of files) {
+			const path = `${folder}${slash}${file}`;
+			done(await within(deadlines.file, context, (ctx) => env.writeFile(path, bytes, ctx)));
+		}
 		await work(folder);
 	} finally {
 		// Nobody hears of a failure here: the next install on this computer removes what is left.
-		await env.remove(folder, { recursive: true, force: true }, context).catch(() => {});
+		await within(deadlines.tidy, BACKGROUND_CONTEXT, (ctx) =>
+			env.remove(folder, { recursive: true, force: true }, ctx),
+		).catch(() => {});
 	}
 }
 
-/** Removes the folders of installs that ended halfway, when the connection did. */
-async function removeOld(env: ExecutionEnv, root: string, context: Context): Promise<void> {
-	const listed = await env.listDir(root, context);
-	if (!listed.ok) return;
-	for (const { path, mtimeMs } of listed.value) {
-		if (mtimeMs < Date.now() - LEFT_MS) await env.remove(path, { recursive: true, force: true }, context);
+/**
+ * Removes the folders of installs that ended halfway, when the connection did. Their age is counted from the folder
+ * `own`, which was made just now: the computer's clock need not be the server's.
+ */
+async function removeOld(
+	env: ExecutionEnv,
+	root: string,
+	own: string,
+	context: Context,
+	deadlines: Deadlines,
+): Promise<void> {
+	const listed = await within(deadlines.ask, context, (ctx) => env.listDir(root, ctx));
+	const now = listed.ok ? listed.value.find(({ name }) => name === own)?.mtimeMs : undefined;
+	if (!listed.ok || now === undefined) return;
+	for (const { name, path, mtimeMs } of listed.value) {
+		if (name === own || mtimeMs >= now - LEFT_MS) continue;
+		await within(deadlines.tidy, context, (ctx) => env.remove(path, { recursive: true, force: true }, ctx));
+	}
+}
+
+/** `work` for at most `ms`; also given up on when it doesn't heed its context, as a dead connection's doesn't. */
+async function within<T>(ms: number, context: Context, work: (context: Context) => Promise<T>): Promise<T> {
+	const signal = AbortSignal.timeout(ms);
+	const limited = withAbortSignal(signal, context);
+	try {
+		return await awaitWithContext(work(limited), limited);
+	} catch (error) {
+		if (!signal.aborted || context.abortSignal?.aborted === true) throw error;
+		throw refused("the computer stopped answering", messages.message("noAnswer"));
 	}
 }
 
@@ -127,12 +162,13 @@ async function launcher(
 	command: readonly string[],
 	secret: string,
 	context: Context,
+	deadlines: Deadlines,
 ): Promise<void> {
-	const { code, out, errors, failure } = await tried(env, command, INSTALL_SECONDS, context);
+	const { code, out, errors, failure } = await tried(env, command, deadlines.launcher, context);
 	const answer = answerOf(out);
 	if (answer?.ok === true) return;
 	// It started, and nobody knows how far it got.
-	if (answer === undefined && failure !== undefined && !NEVER_STARTED.has(failure.code)) {
+	if (answer === undefined && failure !== undefined && !NEVER_STARTED.has(failure.code ?? "")) {
 		throw new Unsure(without(secret, String(failure)));
 	}
 	const said = answer?.error ?? (failure === undefined ? `${out.trim()} ${errors.trim()}`.trim() : failure.message);
@@ -161,10 +197,10 @@ function without(secret: string, text: string): string {
 
 type Ran = { readonly code: number; readonly out: string; readonly errors: string };
 
-/** Runs `command` for at most `seconds`: its exit code and the end of what it wrote. Throws when it could not run. */
-async function run(env: ExecutionEnv, command: readonly string[], seconds: number, context: Context): Promise<Ran> {
-	const { failure, ...ran } = await tried(env, command, seconds, context);
-	if (failure !== undefined) throw failure;
+/** Runs `command` for at most `ms`: its exit code and the end of what it wrote. Throws when it could not run. */
+async function run(env: ExecutionEnv, command: readonly string[], ms: number, context: Context): Promise<Ran> {
+	const { failure, ...ran } = await tried(env, command, ms, context);
+	if (failure !== undefined) throw new Error(failure.message);
 	return ran;
 }
 
@@ -172,30 +208,29 @@ async function run(env: ExecutionEnv, command: readonly string[], seconds: numbe
 async function tried(
 	env: ExecutionEnv,
 	command: readonly string[],
-	seconds: number,
+	ms: number,
 	context: Context,
-): Promise<Ran & { readonly failure: ExecutionError | undefined }> {
+): Promise<Ran & { readonly failure: { readonly code?: string; readonly message: string } | undefined }> {
 	const wrote = { stdout: "", stderr: "" };
-	const result = await env.exec(
-		command,
-		{
-			timeout: seconds,
-			onOutput: (text, _context, { stream }) => {
-				wrote[stream] = (wrote[stream] + text).slice(-ANSWER_MAX);
-			},
+	const options = {
+		timeout: ms / 1000,
+		onOutput: (text: string, _context: Context, { stream }: { readonly stream: "stdout" | "stderr" }) => {
+			wrote[stream] = (wrote[stream] + text).slice(-ANSWER_MAX);
 		},
-		context,
-	);
-	return {
-		code: result.ok ? result.value.exitCode : -1,
-		out: wrote.stdout,
-		errors: wrote.stderr,
-		failure: result.ok ? undefined : result.error,
 	};
+	const ended = (code: number, failure?: { readonly code?: string; readonly message: string }) => ({
+		...{ code, out: wrote.stdout, errors: wrote.stderr, failure },
+	});
+	try {
+		const result = await within(ms + ANSWER_MS, context, (ctx) => env.exec(command, options, ctx));
+		return result.ok ? ended(result.value.exitCode) : ended(-1, result.error);
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		return ended(-1, error instanceof Error ? error : new Error(String(error)));
+	}
 }
 
 /** Throws the error of a file operation that failed. */
-async function done(work: Promise<{ readonly ok: true } | { readonly ok: false; readonly error: Error }>) {
-	const result = await work;
+function done(result: { readonly ok: true } | { readonly ok: false; readonly error: Error }): void {
 	if (!result.ok) throw result.error;
 }

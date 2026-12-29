@@ -17,7 +17,7 @@ import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { type ExecutionEnv, makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { SshHost } from "@earendil-works/pi-roam/v1/ssh";
-import { BY, HOST, ICON, listed, mine, pluginCopy, type World, world } from "./world.ts";
+import { BY, HOST, ICON, listed, mine, pluginCopy, sure, type World, world } from "./world.ts";
 
 type Computer = { readonly host: string; readonly port: number; readonly user: string; readonly identityFile: string };
 
@@ -76,13 +76,10 @@ it("installs a widget, again under another name, and removes it", only, async ()
 	);
 	const local = isWindows ? await windowsFolder(env, "LocalApplicationData") : home;
 	const name = 'Pi trial: "Müller" 家 🦊';
-	const installed = async () => {
-		const { app } = await mine(at, at.me, (apps, ctx) =>
-			apps.install({ workspace: at.home, thing: widget, name, icon: ICON, machine }, ctx),
-		);
-		return app;
-	};
-	const app = await installed();
+	const args = { workspace: at.home, thing: widget, name, icon: ICON, machine };
+	const { app } = await sure((knowing) =>
+		mine(at, at.me, (apps, ctx) => apps.install({ ...args, ...(knowing && { knowing }) }, ctx)),
+	);
 	const own = isWindows
 		? [`${local}\\Pi Apps\\apps\\${app}\\app.json`, `${local}\\Pi Apps\\apps\\${app}\\icon.ico`]
 		: [`${home}/Library/Application Support/Pi Apps/${app}/start`];
@@ -98,7 +95,9 @@ it("installs a widget, again under another name, and removes it", only, async ()
 	assert.equal(json.name, name);
 	assert.equal(json.url, `https://${HOST}/at/w/${at.home}/t/${widget}?app=badlogic.desktop-apps.window`);
 
-	assert.equal((await mine(at, at.me, (apps, ctx) => apps.renew({ app }, ctx))).kind, "installed");
+	const again = (knowing?: string) =>
+		mine(at, at.me, (apps, ctx) => apps.renew({ app, ...(knowing && { knowing }) }, ctx));
+	assert.equal((await sure(again)).kind, "installed");
 	assert.deepEqual(await mine(at, at.me, (apps, ctx) => apps.remove({ app }, ctx)), { icon: "gone" });
 	for (const path of own) assert.ok(!(await there(path)), `${path} is gone`);
 	if (!isWindows) assert.equal(await macBundle(env, home, app), undefined);

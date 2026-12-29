@@ -5,6 +5,13 @@ import { desktopAppsPlugin } from "./plugin.ts";
 
 const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 
+/** "Ann, Ben and 2 more people", or the number alone when nobody can be named. */
+function who(names: string, more: number, one: string, many: string, and: string): string {
+	const rest = more === 1 ? one : `${more} ${many}`;
+	if (more === 0) return names;
+	return names === "" ? rest : `${names} ${and} ${rest}`;
+}
+
 const en = {
 	app: "App window",
 	install: "Install as app",
@@ -27,10 +34,22 @@ const en = {
 	pictureRefused: "The icon can't be used. Choose another one.",
 
 	where: "Where",
-	connected: "Your computers",
+	connected: "Connected computers",
 	looking: "Looking…",
 	offline: "Offline",
 	noComputers: "No Windows PC or Mac of yours is connected here.",
+	agentsUse: "Your agents that work there can open the app's files, and with them your Pi as you.",
+	othersUse: "others can use it",
+	othersMay: "others may be able to use it",
+	unknownTitle: (computer: string) => `Others may be able to use ${computer}`,
+	othersTitle: (computer: string) => `Others can use ${computer}`,
+	othersWho: (computer: string, names: string, more: number) =>
+		`On ${computer} others can open files too, themselves or through an agent: ${who(names, more, "one more person", "more people", "and")}. With the files of this app they can open your Pi as you.`,
+	unknownWho: (computer: string) =>
+		`It can't be told who else can open files on ${computer}. With the files of this app anyone can open your Pi as you.`,
+	installAnyway: "Install anyway",
+	cancel: "Cancel",
+
 	otherComputer: "Another computer",
 	windowsPc: "Windows PC",
 	windowsLine: "Downloads one file. Open it on the PC.",
@@ -54,9 +73,10 @@ const en = {
 		"The file isn't signed, so Windows may say it protected your PC. Press More info, then Run anyway.",
 	notPassedOn: "The file signs in as you, once. Don't pass it on.",
 	downloadAgain: "Download again",
+	newCommand: "New command",
 	macCommand: "Paste this into the Mac's Terminal",
-	macCommandLine: "It works once, within 24 hours. It installs the app and opens it.",
-	macNotPassedOn: "The command signs in as you. Don't pass it on.",
+	macCommandLine: "It installs the app and opens it. It works once, within 24 hours: if it breaks off, get a new one.",
+	macNotPassedOn: "The app it installs signs in as you. Don't pass the command on.",
 	copy: "Copy",
 	copied: "Copied",
 	another: "Install another",
@@ -72,9 +92,10 @@ const en = {
 	stateInstalling: "being installed",
 	stateUnsure: "the connection ended while it was installed",
 	stateFetch: "not downloaded yet",
-	stateWaiting: "not opened yet",
-	stateIn: (at: number) => `last used ${formatTime(at, DAY)}`,
+	stateWaiting: "never opened",
+	stateIn: (at: number) => `last opened ${formatTime(at, DAY)}`,
 	stateOut: "signed out",
+	stateLate: "never opened in time",
 	stateGone: "what it showed was deleted",
 	newSignIn: "New sign-in",
 	newSignInOf: (name: string) => `New sign-in for ${name}`,
@@ -82,11 +103,13 @@ const en = {
 	removeOf: (name: string) => `Remove ${name}`,
 	removeAsk: (name: string) => `Remove ${name}?`,
 	removeOn: (computer: string) => `It signs out at once and is taken off ${computer}.`,
-	removeDownload:
-		"It signs out at once. Its icon stays on the computer until you remove it there, in the app window's menu.",
+	removeThere: (how: string) =>
+		`It signs out at once. Its icon stays on its computer until you remove it there. ${how}`,
+	howWindows: "On Windows: Settings, Installed apps, or the menu of the app's window.",
+	howMac: "On a Mac: drag it from Applications, Pi Apps to the Trash, or use the app's menu.",
 	removed: (name: string) => `${name} is removed.`,
-	removedIcon: (name: string) =>
-		`${name} is signed out. Its icon may still be on the computer: remove it there, in the app window's menu.`,
+	removedIcon: (name: string, how: string) =>
+		`${name} is signed out. If its icon is still on the computer, remove it there. ${how}`,
 	removedWhy: (name: string, why: string) =>
 		`${name} is signed out, but its icon could not be taken off the computer: ${why}`,
 
@@ -94,6 +117,10 @@ const en = {
 	noName: "Give the app a name.",
 	peopleOnly: "Only people install apps.",
 	noSuchApp: "This app was removed.",
+	noAnswer: "The computer stopped answering.",
+	tooMany: (count: number) => `You have ${count} apps, which is as many as one person can have. Remove one first.`,
+	neverOpened: "This app was never opened in time. Remove it and install it again.",
+
 	targetGone: "What this app showed was deleted, so there is nothing to sign in to.",
 	busy: "This app is being installed or removed right now. Try again in a moment.",
 	noSignIn: "Sign in again to download.",
@@ -109,6 +136,7 @@ const en = {
 
 	goneTitle: "This isn't here any more",
 	goneText: "It was deleted, moved, or is no longer shared with you.",
+	goneRemove: "You can remove this app in its window's menu.",
 	failedTitle: "This didn't open",
 	backTo: (name: string) => `Back to ${name}`,
 };
@@ -135,10 +163,22 @@ const de: typeof en = {
 	pictureRefused: "Dieses Symbol geht nicht. Wähle ein anderes.",
 
 	where: "Wo",
-	connected: "Deine Computer",
+	connected: "Verbundene Computer",
 	looking: "Wird geprüft…",
 	offline: "Offline",
 	noComputers: "Hier ist kein Windows-PC und kein Mac von dir verbunden.",
+	agentsUse: "Deine Agenten, die dort arbeiten, können die Dateien der App öffnen und damit deinen Pi als du.",
+	othersUse: "andere können ihn benutzen",
+	othersMay: "vielleicht können andere ihn benutzen",
+	unknownTitle: (computer) => `Vielleicht können andere ${computer} benutzen`,
+	othersTitle: (computer) => `Andere können ${computer} benutzen`,
+	othersWho: (computer, names, more) =>
+		`Auf ${computer} können auch andere Dateien öffnen, selbst oder über einen Agenten: ${who(names, more, "eine weitere Person", "weitere Personen", "und")}. Mit den Dateien dieser App können sie deinen Pi als du öffnen.`,
+	unknownWho: (computer) =>
+		`Es lässt sich nicht feststellen, wer auf ${computer} sonst noch Dateien öffnen kann. Mit den Dateien dieser App lässt sich dein Pi als du öffnen.`,
+	installAnyway: "Trotzdem installieren",
+	cancel: "Abbrechen",
+
 	otherComputer: "Ein anderer Computer",
 	windowsPc: "Windows-PC",
 	windowsLine: "Lädt eine Datei herunter. Öffne sie auf dem PC.",
@@ -162,9 +202,11 @@ const de: typeof en = {
 		"Die Datei ist nicht signiert. Windows meldet vielleicht, dass es deinen PC geschützt hat. Klicke auf Weitere Informationen, dann auf Trotzdem ausführen.",
 	notPassedOn: "Die Datei meldet einmal als dich an. Gib sie nicht weiter.",
 	downloadAgain: "Noch einmal herunterladen",
+	newCommand: "Neuer Befehl",
 	macCommand: "Füge das im Terminal des Macs ein",
-	macCommandLine: "Es geht einmal, innerhalb von 24 Stunden. Der Befehl installiert die App und öffnet sie.",
-	macNotPassedOn: "Der Befehl meldet als dich an. Gib ihn nicht weiter.",
+	macCommandLine:
+		"Er installiert die App und öffnet sie. Er geht einmal, innerhalb von 24 Stunden: Bricht er ab, hol dir einen neuen.",
+	macNotPassedOn: "Die App, die er installiert, meldet als dich an. Gib den Befehl nicht weiter.",
 	copy: "Kopieren",
 	copied: "Kopiert",
 	another: "Noch eine installieren",
@@ -181,9 +223,10 @@ const de: typeof en = {
 	stateInstalling: "wird installiert",
 	stateUnsure: "die Verbindung brach beim Installieren ab",
 	stateFetch: "noch nicht heruntergeladen",
-	stateWaiting: "noch nicht geöffnet",
-	stateIn: (at) => `zuletzt benutzt ${formatTime(at, DAY)}`,
+	stateWaiting: "nie geöffnet",
+	stateIn: (at) => `zuletzt geöffnet ${formatTime(at, DAY)}`,
 	stateOut: "abgemeldet",
+	stateLate: "nie rechtzeitig geöffnet",
 	stateGone: "was sie zeigte, wurde gelöscht",
 	newSignIn: "Neu anmelden",
 	newSignInOf: (name) => `${name} neu anmelden`,
@@ -191,17 +234,23 @@ const de: typeof en = {
 	removeOf: (name) => `${name} entfernen`,
 	removeAsk: (name) => `${name} entfernen?`,
 	removeOn: (computer) => `Die App wird sofort abgemeldet und von ${computer} entfernt.`,
-	removeDownload:
-		"Die App wird sofort abgemeldet. Ihr Symbol bleibt auf dem Computer, bis du sie dort im Menü ihres Fensters entfernst.",
+	removeThere: (how) =>
+		`Die App wird sofort abgemeldet. Ihr Symbol bleibt auf ihrem Computer, bis du sie dort entfernst. ${how}`,
+	howWindows: "Unter Windows: Einstellungen, Installierte Apps, oder das Menü des App-Fensters.",
+	howMac: "Auf einem Mac: Zieh sie aus Programme, Pi Apps in den Papierkorb, oder nimm das Menü der App.",
 	removed: (name) => `${name} ist entfernt.`,
-	removedIcon: (name) =>
-		`${name} ist abgemeldet. Das Symbol ist vielleicht noch auf dem Computer: Entferne die App dort im Menü ihres Fensters.`,
+	removedIcon: (name, how) =>
+		`${name} ist abgemeldet. Ist das Symbol noch auf dem Computer, entferne die App dort. ${how}`,
 	removedWhy: (name, why) => `${name} ist abgemeldet, ließ sich aber nicht vom Computer entfernen: ${why}`,
 
 	noTarget: "Das gibt es nicht mehr, oder es ist nicht mehr mit dir geteilt.",
 	noName: "Gib der App einen Namen.",
 	peopleOnly: "Nur Menschen installieren Apps.",
 	noSuchApp: "Diese App wurde entfernt.",
+	noAnswer: "Der Computer antwortet nicht mehr.",
+	tooMany: (count) => `Du hast ${count} Apps, mehr kann eine Person nicht haben. Entferne zuerst eine.`,
+	neverOpened: "Diese App wurde nie rechtzeitig geöffnet. Entferne sie und installiere sie neu.",
+
 	targetGone: "Was diese App zeigte, wurde gelöscht. Es gibt nichts mehr, wofür sie sich anmelden könnte.",
 	busy: "Diese App wird gerade installiert oder entfernt. Versuche es gleich noch einmal.",
 	noSignIn: "Melde dich neu an, um herunterzuladen.",
@@ -217,6 +266,7 @@ const de: typeof en = {
 
 	goneTitle: "Das gibt es hier nicht mehr",
 	goneText: "Es wurde gelöscht, verschoben oder ist nicht mehr mit dir geteilt.",
+	goneRemove: "Du kannst diese App im Menü ihres Fensters entfernen.",
 	failedTitle: "Das ließ sich nicht öffnen",
 	backTo: (name) => `Zurück zu ${name}`,
 };
@@ -231,7 +281,12 @@ export const SIGNED_OUT_TEXTS = {
 	en: {
 		signingIn: "Signing in…",
 		used: "This app's sign-in was used already or ran out",
-		usedText: "In your Pi open Your settings, Desktop apps, and choose New sign-in for this app.",
+		usedText:
+			"In your Pi open Your settings, Desktop apps. Choose New sign-in for this app, or remove it and install it again.",
+		other: "This browser is signed in to your Pi already",
+		otherText: "The link is for the app's own window and stays good. Open the app by its icon.",
+		removed: "The app is removed from your Pi",
+		notRemoved: "Your Pi still lists this app",
 		failed: "Your Pi didn't answer",
 		tryAgain: "Try again",
 		signedOut: "This app is signed out",
@@ -241,7 +296,12 @@ export const SIGNED_OUT_TEXTS = {
 	de: {
 		signingIn: "Anmelden…",
 		used: "Die Anmeldung dieser App wurde schon benutzt oder ist abgelaufen",
-		usedText: "Öffne in deinem Pi „Deine Einstellungen“, dann „Desktop-Apps“, und wähle für diese App Neu anmelden.",
+		usedText:
+			"Öffne in deinem Pi „Deine Einstellungen“, dann „Desktop-Apps“. Wähle für diese App „Neu anmelden“, oder entferne sie und installiere sie neu.",
+		other: "Dieser Browser ist schon in deinem Pi angemeldet",
+		otherText: "Der Link ist für das Fenster der App und bleibt gültig. Öffne die App über ihr Symbol.",
+		removed: "Die App ist aus deinem Pi entfernt",
+		notRemoved: "Dein Pi führt diese App noch",
 		failed: "Dein Pi antwortet nicht",
 		tryAgain: "Noch einmal versuchen",
 		signedOut: "Diese App ist abgemeldet",

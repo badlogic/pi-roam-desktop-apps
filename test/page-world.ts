@@ -52,6 +52,16 @@ export const shown = (selector: string) =>
 /** An expression: the page's visible text has `text`. */
 export const says = (text: string) => `document.body.innerText.includes(${JSON.stringify(text)})`;
 
+/** Has the browser of `world` save what it downloads in `folder`. */
+export async function saveTo({ page }: Pick<PageWorld, "page">, folder: string): Promise<void> {
+	const { targetInfos } = (await page.browser.callBrowser("Target.getTargets")) as {
+		readonly targetInfos: readonly { readonly url: string; readonly browserContextId: string }[];
+	};
+	const { browserContextId } = targetInfos.find(({ url }) => url.startsWith(page.origin))!;
+	const to = { behavior: "allow", downloadPath: folder, browserContextId };
+	await page.browser.callBrowser("Browser.setDownloadBehavior", to);
+}
+
 /** Leaves a picture of the page named `name`, at twice its pixels. */
 export async function shot({ page }: PageWorld, name: string): Promise<void> {
 	if (SHOTS === undefined) return;

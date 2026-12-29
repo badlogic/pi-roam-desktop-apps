@@ -19,7 +19,7 @@ import {
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
-import type { Handed } from "../own.ts";
+import type { HandedOut } from "../own.ts";
 import { DESKTOP_APP, signInApp } from "../sign-in.ts";
 import { AppsStore } from "../store.ts";
 import {
@@ -36,6 +36,7 @@ import {
 	refusedWith,
 	request,
 	signedIn,
+	startIn,
 	startOf,
 	type World,
 	whoIs,
@@ -58,7 +59,7 @@ after(async () => {
 
 const DAY = 24 * 60 * 60_000;
 
-function download(who: PiRoamPrincipal, system: "windows" | "macos", name: string, thing?: string): Promise<Handed> {
+function download(who: PiRoamPrincipal, system: "windows" | "macos", name: string, thing?: string): Promise<HandedOut> {
 	const args = { workspace: w.home, name, icon: ICON, system };
 	const isSignedIn = who.kind === "person" && who.signIn !== undefined;
 	return (isSignedIn ? mineSignedIn : mine)(w, who, (apps, ctx) =>
@@ -67,10 +68,10 @@ function download(who: PiRoamPrincipal, system: "windows" | "macos", name: strin
 }
 
 /** The path of a Mac command's address. */
-function pathOf(handed: Handed): string {
+function pathOf(handed: HandedOut): string {
 	assert.equal(handed.kind, "macos");
 	const found = /^curl -fsSL '(https:\/\/[A-Za-z0-9.-]+)(\/x\/[A-Za-z0-9._~/-]+)' \| sh$/.exec(
-		(handed as Extract<Handed, { kind: "macos" }>).command,
+		(handed as Extract<HandedOut, { kind: "macos" }>).command,
 	);
 	assert.ok(found, "a command nothing in needs quoting");
 	assert.equal(found[1], `https://${HOST}`);
@@ -86,15 +87,111 @@ function carried(file: Buffer) {
 	return { app, ico: file.subarray(at, at + ico), exe: file.subarray(0, at - json) };
 }
 
-/** A person's app on a Mac: its start's token, as the Mac's file has it. */
+/** A person's app on a Mac: the path its command fetches, and its start's token, as the script then has it. */
 async function macApp(who: PiRoamPrincipal, name: string, thing?: string) {
 	const handed = await download(who, "macos", name, thing);
 	const path = pathOf(handed);
-	return { app: handed.app, path, token: path.slice(path.lastIndexOf("/") + 1) };
+	const token = startIn(await (await request(w, path)).text());
+	assert.ok(token, "the command fetches a start");
+	return { app: handed.app, path, token };
 }
 
-const newPerson = (name: string, role: "viewer" | "editor" | "none" = "viewer"): Promise<PagePerson> =>
-	person(w.server, role === "none" ? { name } : { name, in: [w.home], role }, context);
+/** What a Mac command's address says that can't be used. */
+const USED = /used already or ran out/;
+const says = async (path: string) => (await request(w, path)).text();
+
+/** A person with a sign-in from before anything they do here, as everyone who comes to a page has. */
+async function newPerson(name: string, role: "viewer" | "editor" | "none" = "viewer"): Promise<PagePerson> {
+	const made = await person(w.server, role === "none" ? { name } : { name, in: [w.home], role }, context);
+	await signedIn(w, made);
+	return made;
+}
+
+/** The token of a browser that `who` signs in now. */
+const browser = (who: PagePerson) =>
+	w.server.host.root(async (ctx) => {
+		const args = { person: who.person, name: who.name, provider: "test", subject: "x", label: "" };
+		return (await (await ctx.get(SignIns, {})).issue({ ...args, kind: "browser" }, ctx)).token;
+	}, context);
+
+/** The person's sign-ins now, and what ends them. */
+const signInsOf = ({ person }: PagePerson) =>
+	w.server.host.root(async (ctx) => {
+		const { rows } = await ctx.get(SignIns, {});
+		return (await rows.ofPersonByLastUse.page({ person }, 1000, ctx)).items;
+	}, context);
+const endSignIns = ({ person }: PagePerson) =>
+	w.server.host.root(async (ctx) => (await ctx.get(SignIns, {})).revokeOf({ persons: [person] }, ctx), context);
+
+describe("an app that is removed on its computer", () => {
+	const removed = (token?: string) =>
+		request(w, "/_pi-roam/sign-in/desktop-app/removed", { method: "POST", ...(token && { token }) });
+
+	it("ends its own sign-in and goes from the list, once; its person's others stay", async () => {
+		const ann = await newPerson("Ann");
+		const [one, other] = [await macApp(ann, "Going"), await macApp(ann, "Staying")];
+		const [going, staying] = [(await redeem(w, one.token)).token!, (await redeem(w, other.token)).token!];
+		const next = await mine(w, ann, (apps, ctx) => apps.renew({ app: one.app }, ctx));
+		assert.ok(next.kind === "macos");
+		const answer = await removed(going);
+		assert.deepEqual(
+			[answer.status, answer.headers.get("cache-control"), await answer.text()],
+			[200, "no-store", "{}"],
+		);
+		assert.equal(await whoIs(w, going), null);
+		assert.match(await says(pathOf(next)), USED, "nothing of it is good any more");
+		assert.ok(await whoIs(w, staying));
+		assert.deepEqual(
+			(await listed(w, ann)).map(({ name }) => name),
+			["Staying"],
+		);
+		assert.notEqual((await removed(going)).status, 200, "the same again changes nothing");
+		assert.deepEqual(
+			(await listed(w, ann)).map(({ name }) => name),
+			["Staying"],
+		);
+		assert.ok(await whoIs(w, staying));
+	});
+
+	it("is nobody else's to end: refused for a browser, another person, the server and nobody, and nothing changes", async () => {
+		const ann = await newPerson("Ann");
+		const { app, token } = await macApp(ann, "Stays");
+		const signIn = (await redeem(w, token)).token!;
+		const before = await signInsOf(ann);
+		const others = [
+			await browser(ann),
+			w.server.token(w.me),
+			w.server.token({ kind: "server" }),
+			undefined,
+			"nonsense",
+		];
+		for (const each of others) assert.ok([401, 403].includes((await removed(each)).status), String(each?.length));
+		assert.equal(
+			(await request(w, "/_pi-roam/sign-in/desktop-app/removed", { token: signIn })).status,
+			200,
+			"to look at the page ends nothing",
+		);
+		assert.deepEqual(
+			(await listed(w, ann)).map((row) => row.app),
+			[app],
+		);
+		assert.equal((await signInsOf(ann)).length, before.length + 1);
+		assert.ok(await whoIs(w, signIn));
+	});
+
+	it("finds its sign-in among many others, also once its person removed it in the list", async () => {
+		const ann = await newPerson("Ann");
+		const { token, app } = await macApp(ann, "One of many");
+		const signIn = (await redeem(w, token)).token!;
+		for (let at = 0; at < 130; at++) await signedIn(w, ann);
+		await w.server.host.root(
+			async (ctx) => (await ctx.get(AppsStore, {})).remove({ app, person: ann.person }, ctx),
+			context,
+		);
+		assert.equal((await removed(signIn)).status, 200);
+		assert.equal(await whoIs(w, signIn), null);
+	});
+});
 
 describe("a link", () => {
 	it("signs in its person, once, as the app, and opens the app's address", async () => {
@@ -108,10 +205,10 @@ describe("a link", () => {
 		assert.deepEqual(await redeem(w, token), { status: 403 }, "used up");
 		const mySignIns = await as(w, ann, async (ctx) => {
 			const signIns = await ctx.get(MySignIns, {});
-			return (await until(signIns.list, ({ rows }) => rows.length > 0, within("Ann's sign-ins", ctx))).rows;
+			return (await until(signIns.list, ({ rows }) => rows.length > 1, within("Ann's sign-ins", ctx))).rows;
 		});
 		assert.deepEqual(
-			mySignIns.map(({ provider, label }) => ({ provider, label })),
+			mySignIns.filter(({ provider }) => provider !== "test").map(({ provider, label }) => ({ provider, label })),
 			[{ provider: DESKTOP_APP, label: "Plan (desktop app)" }],
 			"a sign-in of its own in the person's list",
 		);
@@ -159,16 +256,85 @@ describe("a link", () => {
 		const others = await redeem(w, other.token);
 		const again = await redeem(w, one.token, first.token);
 		assert.deepEqual(again, { status: 200, open: first.open }, "no new sign-in, only the way on");
-		assert.equal((await redeem(w, one.token, others.token)).status, 403, "signed in as another app of hers");
-		const browser = await w.server.host.root(
-			async (ctx) =>
-				(await ctx.get(SignIns, {})).issue(
-					{ person: ann.person, name: "Ann", provider: "test", subject: "x", label: "", kind: "browser" },
-					ctx,
-				),
-			context,
-		);
-		assert.equal((await redeem(w, one.token, browser.token)).status, 403, "her own browser is not the app");
+		assert.equal((await redeem(w, one.token, others.token)).status, 409, "signed in as another app of hers");
+	});
+
+	it("is left alone by a browser that is signed in as anyone or anything else, which keeps its sign-in", async () => {
+		const ann = await newPerson("Ann");
+		const { token } = await macApp(ann, "Mine");
+		const other = await macApp(ann, "Other");
+		const app = (await redeem(w, other.token)).token!;
+		for (const signIn of [await browser(ann), await browser(w.me), app, w.server.token({ kind: "server" })])
+			assert.deepEqual(await redeem(w, token, signIn), { status: 409, other: true });
+		assert.ok(await whoIs(w, app));
+		const ended = await browser(ann);
+		await w.server.host.root(async (ctx) => {
+			const principal = await (await ctx.get(SignIns, {})).verify(ended, ctx);
+			assert.ok(principal?.kind === "person");
+			await (await ctx.get(SignIns, {})).revoke({ person: ann.person, signIn: principal.signIn! }, ctx);
+		}, context);
+		assert.equal((await redeem(w, token, ended)).status, 200, "still good, and an ended sign-in is none");
+	});
+
+	it("dies with End sign-ins, for good: also once its person signed in again", async () => {
+		const ann = await newPerson("Ann");
+		const link = await macApp(ann, "Unopened");
+		const command = pathOf(await download(ann, "macos", "Unfetched"));
+		const file = await download(await signedIn(w, ann), "windows", "Unfetched file");
+		await endSignIns(ann);
+		assert.equal((await redeem(w, link.token)).status, 403);
+		assert.match(await says(command), USED);
+		await signedIn(w, ann);
+		assert.match(await says(command), USED);
+		const path = `/x/badlogic.desktop-apps/windows/${file.app}`;
+		assert.equal((await request(w, path, { token: w.server.token(ann) })).status, 404);
+		assert.equal((await redeem(w, link.token)).status, 403);
+		assert.equal((await redeem(w, (await macApp(ann, "New")).token)).status, 200, "what is made after it is good");
+	});
+
+	it("stays good when its person signs out of one browser and has another from before", async () => {
+		const ann = await newPerson("Ann");
+		const here = await signedIn(w, ann);
+		const { token } = await macApp(ann, "Unopened");
+		await signedIn(w, ann);
+		assert.ok(here.kind === "person");
+		await w.server.host.root(async (ctx) => {
+			await (await ctx.get(SignIns, {})).revoke({ person: ann.person, signIn: here.signIn! }, ctx);
+		}, context);
+		assert.equal((await redeem(w, token)).status, 200);
+	});
+
+	it("finds the one sign-in from before among many newer ones", async () => {
+		const ann = await newPerson("Ann");
+		const { token } = await macApp(ann, "Unopened");
+		const { token: late } = await macApp(ann, "Late");
+		for (let at = 0; at < 230; at++) await signedIn(w, ann);
+		assert.equal((await signInsOf(ann)).length, 231);
+		assert.equal((await redeem(w, token)).status, 200);
+		await w.server.host.root(async (ctx) => {
+			const signIns = await ctx.get(SignIns, {});
+			const oldest = (await signInsOf(ann)).toSorted((a, b) => a.createdAt - b.createdAt)[0]!;
+			await signIns.revoke({ person: ann.person, signIn: oldest.signIn }, ctx);
+		}, context);
+		assert.equal((await redeem(w, late)).status, 403, "and none of them stands for it");
+	});
+
+	it("gives a new sign-in to an app whose own is the only one from before", async () => {
+		const ann = await newPerson("Ann");
+		const first = await macApp(ann, "Only");
+		const own = (await redeem(w, first.token)).token!;
+		const next = await mineSignedIn(w, await signedIn(w, ann), (apps, ctx) => apps.renew({ app: first.app }, ctx));
+		assert.ok(next.kind === "macos");
+		const token = startIn(await says(pathOf(next)))!;
+		await w.server.host.root(async (ctx) => {
+			const signIns = await ctx.get(SignIns, {});
+			for (const { signIn, provider } of await signInsOf(ann))
+				if (provider !== DESKTOP_APP) await signIns.revoke({ person: ann.person, signIn }, ctx);
+		}, context);
+		const second = await redeem(w, token, own);
+		assert.equal(second.status, 200);
+		assert.ok(await whoIs(w, second.token!));
+		assert.equal(await whoIs(w, own), null);
 	});
 
 	it("gives the app one sign-in: a new start ends the one before", async () => {
@@ -176,9 +342,11 @@ describe("a link", () => {
 		const first = await macApp(ann, "Once");
 		const { token } = await redeem(w, first.token);
 		const next = await mineSignedIn(w, ann, (apps, ctx) => apps.renew({ app: first.app }, ctx));
+		assert.ok(next.kind !== "asks");
 		assert.equal(next.app, first.app);
 		assert.ok(await whoIs(w, token!), "the old one stays until the new one is used");
-		const renewed = pathOf(next).split("/").at(-1)!;
+		assert.ok(next.kind === "macos");
+		const renewed = startIn(await says(pathOf(next)))!;
 		const second = await redeem(w, renewed);
 		assert.equal(await whoIs(w, token!), null);
 		assert.ok(await whoIs(w, second.token!));
@@ -188,12 +356,12 @@ describe("a link", () => {
 		const ann = await newPerson("Ann");
 		const unused = await macApp(ann, "Unused");
 		const used = await macApp(ann, "Used");
+		const waiting = await download(ann, "macos", "Waiting");
 		const { token } = await redeem(w, used.token);
-		for (const { app } of [unused, used])
+		for (const { app } of [unused, used, waiting])
 			assert.deepEqual(await mine(w, ann, (apps, ctx) => apps.remove({ app }, ctx)), { icon: "there" });
 		assert.equal((await redeem(w, unused.token)).status, 403);
-		assert.equal((await request(w, unused.path)).status, 200);
-		assert.match(await (await request(w, unused.path)).text(), /used already/);
+		assert.match(await says(pathOf(waiting)), USED);
 		assert.equal(await whoIs(w, token!), null);
 		assert.deepEqual(await redeem(w, used.token, token), { status: 403 });
 	});
@@ -239,9 +407,10 @@ describe("a link", () => {
 		const ann = await newPerson("Ann", "none");
 		const thing = await makeDocument(w, w.home, "For a while");
 		await giveRole(w, ann, "viewer", w.home, thing);
-		const { token, path } = await macApp(ann, "While", thing);
+		const { token } = await macApp(ann, "While", thing);
+		const path = pathOf(await download(ann, "macos", "Waiting", thing));
 		await giveRole(w, ann, "none", w.home, thing);
-		assert.match(await (await request(w, path)).text(), /used already/);
+		assert.match(await says(path), USED);
 		assert.equal((await redeem(w, token)).status, 403);
 	});
 });
@@ -275,7 +444,7 @@ describe("the Windows download", () => {
 		const thing = await makeDocument(w, w.home, "Budget");
 		const handed = await download(ann, "windows", "Büdget: 家/1", thing);
 		assert.equal(handed.kind, "windows");
-		const { url, app } = handed as Extract<Handed, { kind: "windows" }>;
+		const { url, app } = handed as Extract<HandedOut, { kind: "windows" }>;
 		const answer = await file(url);
 		assert.equal(answer.status, 200);
 		assert.match(
@@ -343,8 +512,9 @@ describe("the Windows download", () => {
 		const second = await download(ann, "windows", "Another PC");
 		assert.notEqual(second.app, first.app);
 		const again = await mineSignedIn(w, ann, (apps, ctx) => apps.renew({ app: first.app }, ctx));
-		assert.deepEqual([again.kind, again.app], ["windows", first.app]);
-		assert.equal((await file((again as Extract<Handed, { kind: "windows" }>).url)).status, 200);
+		assert.ok(again.kind === "windows");
+		assert.equal(again.app, first.app);
+		assert.equal((await file(again.url)).status, 200);
 		const rows = await listed(w, ann, (rows) => rows.length === 2);
 		assert.deepEqual(
 			rows.map(({ name, fetched }) => [name, fetched]),
@@ -357,35 +527,56 @@ describe("the Windows download", () => {
 });
 
 describe("the Mac's command", () => {
-	it("fetches a script that installs the app, as often as it is needed until the app first started", async () => {
+	it("fetches a script that installs the app, once; the command never holds what signs in", async () => {
 		const ann = await newPerson("Ann");
-		const { app, path, token } = await macApp(ann, "Mac'; touch /tmp/pwned; '");
-		for (let time = 0; time < 2; time++) {
-			const answer = await request(w, path);
-			assert.equal(answer.status, 200);
-			assert.equal(answer.headers.get("cache-control"), "no-store");
-			const script = await answer.text();
-			assert.ok(!script.includes("touch"), "no name in the script as text");
-			const home = await mkdtemp(join(tmpdir(), "desktop-apps-mac-"));
-			await writeFile(join(home, "script"), script);
-			const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => {
-				const env = { ...process.env, PI_APPS_HOME: home };
-				execFile("/bin/sh", [join(home, "script")], { env }, (error, stdout) =>
-					error ? reject(error) : resolve({ stdout }),
-				);
-			});
-			assert.match(stdout, /"ok":true/);
-			assert.match(await readFile(join(home, "commands.log"), "utf8"), / --open\n$/);
-			assert.equal(startOf(await readFile(join(home, "Pi Apps", app, "start"), "utf8")).token, token);
-			assert.equal(
-				JSON.parse(await readFile(join(home, "Pi Apps", app, "app.json"), "utf8")).name,
-				"Mac'; touch /tmp/pwned; '",
+		const name = "Mac'; touch /tmp/pwned; '";
+		const handed = await download(ann, "macos", name);
+		const path = pathOf(handed);
+		assert.equal((await request(w, path, { method: "HEAD" })).status, 405, "a look at it uses nothing up");
+		const answer = await request(w, path);
+		assert.equal(answer.status, 200);
+		assert.equal(answer.headers.get("cache-control"), "no-store");
+		const script = await answer.text();
+		assert.ok(!script.includes("touch"), "no name in the script as text");
+		const home = await mkdtemp(join(tmpdir(), "desktop-apps-mac-"));
+		await writeFile(join(home, "script"), script);
+		const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => {
+			const env = { ...process.env, PI_APPS_HOME: home };
+			execFile("/bin/sh", [join(home, "script")], { env }, (error, stdout) =>
+				error ? reject(error) : resolve({ stdout }),
 			);
-			await rm(home, { recursive: true });
-		}
+		});
+		assert.match(stdout, /"ok":true/);
+		assert.match(await readFile(join(home, "commands.log"), "utf8"), / --open\n$/);
+		const { token } = startOf(await readFile(join(home, "Pi Apps", handed.app, "start"), "utf8"));
+		assert.equal(JSON.parse(await readFile(join(home, "Pi Apps", handed.app, "app.json"), "utf8")).name, name);
+		await rm(home, { recursive: true });
 		assert.ok(!existsSync("/tmp/pwned"));
-		await redeem(w, token);
-		assert.match(await (await request(w, path)).text(), /used already/);
+
+		const key = path.split("/").at(-1)!;
+		assert.ok(!key.includes(token.split(".")[1]!), "the start is not in the command");
+		assert.equal((await redeem(w, key)).status, 403, "the command's key signs in nobody");
+		assert.match(await says(path), USED);
+		assert.equal((await redeem(w, token)).status, 200, "none of it used the start up");
+	});
+
+	it("gives its script to one of two that ask at once", async () => {
+		const path = pathOf(await download(await newPerson("Ann"), "macos", "Twice"));
+		const scripts = await Promise.all([says(path), says(path), says(path)]);
+		assert.equal(scripts.filter((script) => startIn(script) !== undefined).length, 1);
+	});
+
+	it("needs its own key: another uses nothing up", async () => {
+		const path = pathOf(await download(await newPerson("Ann"), "macos", "Guessed"));
+		assert.match(await says(`${path.slice(0, path.lastIndexOf("."))}.${"A".repeat(43)}`), USED);
+		assert.ok(startIn(await says(path)));
+	});
+
+	it("runs out after a day", async (t: TestContext) => {
+		const path = pathOf(await download(await newPerson("Ann"), "macos", "Late"));
+		const now = Date.now();
+		t.mock.method(Date, "now", () => now + DAY + 1000);
+		assert.match(await says(path), USED);
 	});
 
 	it("says what is wrong in a script that fails, the same for every wrong address", async () => {
@@ -405,7 +596,7 @@ describe("the Mac's command", () => {
 		const { app } = await download(await signedIn(w, ann), "windows", "x");
 		const answer = await request(w, `/x/badlogic.desktop-apps/windows/${app}`, { token: w.server.token(ann) });
 		const { token } = startOf(carried(Buffer.from(await answer.arrayBuffer())).app.start!);
-		assert.match(await (await request(w, `/x/badlogic.desktop-apps/mac/${token}`)).text(), /used already/);
+		assert.match(await says(`/x/badlogic.desktop-apps/mac/${token}`), USED);
 		assert.equal((await redeem(w, token)).status, 200);
 	});
 });
@@ -433,16 +624,18 @@ describe("secrets", () => {
 		const ann = await newPerson("Ann");
 		const { app, path, token } = await macApp(ann, "Quiet");
 		const secret = token.split(".")[1]!;
-		await request(w, path);
+		const key = path.slice(path.lastIndexOf(".") + 1);
 		await redeem(w, `${app}.wrong`);
 		await redeem(w, token);
 		await redeem(w, token);
 		written.mock.restore();
-		assert.ok(!said.join("\n").includes(secret));
-		assert.ok(!JSON.stringify(await listed(w, ann)).includes(secret));
+		for (const each of [secret, key]) {
+			assert.ok(!said.join("\n").includes(each));
+			assert.ok(!JSON.stringify(await listed(w, ann)).includes(each));
+		}
 		const stored = await w.server.host.root(async (ctx) => (await ctx.get(AppsStore, {})).one({ app }, ctx), context);
 		assert.deepEqual(
-			Object.keys(stored!).filter((key) => /hash|secret|start/.test(key)),
+			Object.keys(stored!).filter((key) => /hash|secret|start/i.test(key)),
 			[],
 		);
 	});

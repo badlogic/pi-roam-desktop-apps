@@ -4,6 +4,7 @@ import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { PageHeadScripts } from "@earendil-works/pi-roam/v1/server";
 import { SignInProviders } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { serveCleanup } from "./cleanup.ts";
+import { serveComputerUsers } from "./computer-users.ts";
 import { serveDownloads } from "./downloads.ts";
 import { serveMine } from "./my-apps.ts";
 import { desktopAppsPlugin } from "./plugin.ts";
@@ -13,6 +14,7 @@ import { serveStore } from "./store.ts";
 
 export default defineFacet((host) => {
 	serveStore(host);
+	serveComputerUsers(host);
 	serveMine(host);
 	serveDownloads(host);
 	serveCleanup(host);

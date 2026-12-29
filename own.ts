@@ -5,6 +5,7 @@ import {
 	bool,
 	bytes,
 	EpochMs,
+	int,
 	listOf,
 	lit,
 	MessageSchema,
@@ -27,6 +28,8 @@ import { desktopAppsPlugin } from "./plugin.ts";
 /** An app's id. */
 export type AppId = AppIdOf;
 export const AppId = str<AppId>();
+
+const Key = str({ max: 100 });
 
 /** An app's id as a page names one. */
 const AskedApp = str<AppId>({ min: 10, max: 32, pattern: "^[a-z0-9]+$" });
@@ -63,27 +66,61 @@ export const AppRow = obj({
 	state: oneOf("installing", "installed", "unsure", "download"),
 	fetched: bool(),
 	opensUntil: EpochMs,
+	/** Whether it ever signed in. */
+	opened: bool(),
 	lastUsedAt: union([EpochMs, nul()]),
 	gone: bool(),
+	/** Whether it can get a new sign-in: not once its icon was thrown away. */
+	renewable: bool(),
 	createdAt: EpochMs,
 });
 export type AppRow = Static<typeof AppRow>;
 
-/** How an app reaches a computer: put there, a file to download, or a command to type. */
+/**
+ * Who else could be the installer by reading an app's files on a computer: nobody, the person's own agents alone, other
+ * people (`names` those the person sees at the place, `more` how many besides), or nobody knows. `key` stands for these
+ * very people: an install that others could read is done only with it, so nobody installs without having been told.
+ */
+export const Users = obj({
+	who: oneOf("nobody", "agents", "others", "unknown"),
+	names: arr(str()),
+	more: int(),
+	key: str(),
+});
+export type Users = Static<typeof Users>;
+
+const Installed = obj({ kind: lit("installed"), app: AppId, computer: str() });
+const WindowsFile = obj({ kind: lit("windows"), app: AppId, url: str() });
+const MacCommand = obj({ kind: lit("macos"), app: AppId, command: str() });
+
+/** How an app reaches a computer that isn't connected: a file to download, or a command to type. */
+export const HandedOut = union([WindowsFile, MacCommand]);
+export type HandedOut = Static<typeof HandedOut>;
+
+/**
+ * What an install answers: the app is on its computer, or handed out. Or it is not made yet (`asks`): others get at the
+ * files of that computer, and the person has to say that they know.
+ */
 export const Handed = union([
-	obj({ kind: lit("installed"), app: AppId, computer: str() }),
-	obj({ kind: lit("windows"), app: AppId, url: str() }),
-	obj({ kind: lit("macos"), app: AppId, command: str() }),
+	Installed,
+	WindowsFile,
+	MacCommand,
+	obj({ kind: lit("asks"), computer: str(), users: Users }),
 ]);
 export type Handed = Static<typeof Handed>;
+
+/** An app that is on its computer, or on its way there. */
+export type HandedApp = Exclude<Handed, { readonly kind: "asks" }>;
 
 /**
  * The caller's own installed apps, for people alone: a session's agents and the server are refused.
  *
  * - `computer` answers what a connected computer runs, for one the caller may use there: looked at now, else as it was
- *   the last time (`online: false`); `null` where nobody knows.
+ *   the last time (`online: false`); `null` where nobody knows. For one that is on, `users` says who else gets at its
+ *   files.
  * - `reach` says whether an app on a computer that is not the Pi's own can open this Pi, from the page's address.
- * - `install` puts an app on a connected computer, `download` hands one out for any other, `renew` gives an app a new
+ * - `install` puts an app on a connected computer (`knowing`: the `key` of the others the person was told of; without
+ *   it an install on a computer others use only answers `asks`, as does `renew` there), `download` hands one out for any other, `renew` gives an app a new
  *   first start the way it came: the same app, in its own place.
  * - `remove` ends an app's sign-in and takes it off its computer: `icon` says whether it may still be there, `why` not
  *   gone.
@@ -97,12 +134,12 @@ export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
 	methods: {
 		computer: method(
 			obj({ workspace: WorkspaceId, machine: MachineId }),
-			obj({ system: union([oneOf("windows", "macos", "none"), nul()]), online: bool() }),
+			obj({ system: union([oneOf("windows", "macos", "none"), nul()]), online: bool(), users: opt(Users) }),
 		),
 		reach: method(obj({}), obj({ others: bool() })),
-		install: method(obj({ ...NEW_APP, machine: MachineId }), Handed),
-		download: method(obj({ ...NEW_APP, system: AppSystem }), Handed),
-		renew: method(obj({ app: AskedApp }), Handed),
+		install: method(obj({ ...NEW_APP, machine: MachineId, knowing: opt(Key) }), Handed),
+		download: method(obj({ ...NEW_APP, system: AppSystem }), HandedOut),
+		renew: method(obj({ app: AskedApp, knowing: opt(Key) }), Handed),
 		remove: method(obj({ app: AskedApp }), obj({ icon: oneOf("gone", "there"), why: opt(MessageSchema) })),
 	},
 });

@@ -217,6 +217,9 @@ app's sign-in ended on the Pi.
 | The app itself | "Remove this app..." in the system menu | "Remove This App..." in the app's menu |
 | The Pi | Your apps, Remove (a connected computer: the files go too) | the same |
 
+- **From the Pi** the app's link and sign-in end first, before anything is asked of a computer and also while an install of it
+  hangs. Then a connected computer is asked to uninstall it. The list says how to remove an app where the Pi doesn't reach.
+
 - **Windows' list:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PiApps.<id>` (DisplayName, DisplayIcon, Publisher,
   UninstallString `pi-app.exe --remove <id>`, QuietUninstallString `pi-app.exe --uninstall <id>`, InstallLocation, NoModify, NoRepair).
   `--remove <id>` asks in a small dialog, removes, and says what happened if it failed. A half-removed app's entry stays usable.
@@ -226,7 +229,8 @@ app's sign-in ended on the Pi.
   data (a hidden web view when no window is open). That page posts with the sign-in it finds there, the server ends that app's sign-in
   and drops it from the list, and the page sets its fragment to `#done` or `#failed`. The launcher waits 5 seconds at most and then
   removes the files in any case; when the Pi was not told, it says the app is still in Your apps there. The server acts only on the
-  very app the sign-in belongs to. `--uninstall`, which the plugin and the quiet way use, tells the Pi too, but not when the plugin
+  very app the sign-in belongs to: a browser signed in otherwise, or not at all, is `#failed` and nothing changes. So is an app that
+  was never opened, and one the Pi has ended already. `--uninstall`, which the plugin and the quiet way use, tells the Pi too, but not when the plugin
   passes `--known`, since the Pi has ended it already.
 - **The Trash on a Mac** tells nobody. Whenever any Pi app starts, or is installed, it clears what is left of apps whose bundle is
   neither installed nor in the Trash (`~/Library/Application Support/Pi Apps/<id>`, their WebKit data, preferences and saved state).

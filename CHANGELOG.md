@@ -8,3 +8,5 @@
   a Windows PC or a Mac, connected to the Pi or not.
 - The window an app opens: its one thing, nothing of Pi around it.
 - **Desktop apps** in your settings: your apps, a new sign-in for one that is signed out, and Remove.
+- Before an app goes to a computer others can use, it names them and asks: with the app's files they can be you.
+- An app removed on its computer goes from the list and is signed out.

@@ -4,16 +4,16 @@
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { after, afterEach, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type ThingId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, NO_TIME, SIGN_IN_STORAGE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { DESKTOP, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { type Browser, DESKTOP, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { newAppId } from "../app-file.ts";
 import { newLink, startAddress } from "../sign-in.ts";
 import { AppsStore } from "../store.ts";
 import { type PageWorld, pageWorld, says, shot, shown, WINDOW } from "./page-world.ts";
-import { BY, giveRole, makeComputer, makeDocument, pluginCopy } from "./world.ts";
+import { BY, giveRole, listed, makeComputer, makeDocument, pluginCopy } from "./world.ts";
 
 let w: PageWorld;
 let plugin: string;
@@ -56,6 +56,17 @@ async function opened(viewport: Viewport, options?: Parameters<typeof pageWorld>
 	w = await pageWorld(plugin, viewport, options);
 	return w.page.browser;
 }
+
+/** Clicks a link as Pi's own parts write them, in the page. */
+const followed = (b: Browser, href: string) =>
+	b.evaluate(`(() => {
+		const link = document.createElement("a");
+		link.href = ${JSON.stringify(href)};
+		link.textContent = "go";
+		document.querySelector("[data-desktop-apps-window]").append(link);
+		link.click();
+		link.remove();
+	})()`);
 
 describe("shows its target alone", () => {
 	it("a widget to the window's edges, named after it, nothing of Pi around it and no command menu", async () => {
@@ -137,24 +148,19 @@ describe("stays a window", () => {
 		const thing = await makeDocument(w, w.home, "Start here");
 		await w.page.open(windowOf(w.home, thing));
 		await b.wait(`${TITLE} === "Start here"`);
-		// Links as Pi's own parts write them, clicked in the page.
-		const follow = (href: string) =>
-			b.evaluate(`(() => {
-				const link = document.createElement("a");
-				link.href = ${JSON.stringify(href)};
-				link.textContent = "go";
-				document.querySelector("[data-desktop-apps-window]").append(link);
-				link.click();
-				link.remove();
-			})()`);
+		const follow = (href: string) => followed(b, href);
 		await follow(`/at/w/${w.home}/t/${other}?from=${WINDOW_APP}`);
 		await b.wait(`${TITLE} === "The other one"`);
 		await b.wait(shown("[data-desktop-apps-back]"));
 		assert.match(await b.evaluate("location.search"), new RegExp(WINDOW_APP));
 		await shot(w, "window-elsewhere");
 		// Pi opens with the coding app, and a link can name an app outright.
-		for (const href of [`/at/w/${w.pi}?from=${WINDOW_APP}`, `/at/w/${w.home}/t/${other}?app=pi.coding.app`]) {
+		for (const [href, path] of [
+			[`/at/w/${w.pi}?from=${WINDOW_APP}`, `/w/${w.pi}`],
+			[`/at/w/${w.home}/t/${other}?app=pi.coding.app`, `/w/${w.pi}/${w.home}/t/${other}`],
+		] as const) {
 			await follow(href);
+			await b.wait(`location.pathname === ${JSON.stringify(path)}`);
 			await b.wait(`location.pathname.startsWith("/w/") && location.search === "?app=${WINDOW_APP}"`);
 			await b.wait(shown("[data-desktop-apps-window]"));
 			assert.equal(await b.evaluate(BARE), true, href);
@@ -172,6 +178,66 @@ describe("stays a window", () => {
 	});
 });
 
+describe("a reload", () => {
+	// What the launchers' reload and Try again load is the address as Pi's page has put it in place since.
+	it("comes up as the window again: at the start, elsewhere, in Settings, where Pi opens with another app, and after Back", async () => {
+		const b = await opened(WINDOW);
+		const other = await makeDocument(w, w.home, "The other one");
+		const thing = await makeDocument(w, w.home, "Start here");
+		/** Reloads what shows, seen from its first moment on: at the address in the bar, as a window, never as Pi. */
+		const reloads = async (title: string, what = shown("[data-desktop-apps-window]")) => {
+			await b.wait(`${TITLE} === ${JSON.stringify(title)}`);
+			// Pi writes the address in place a moment after the page shows.
+			await b.wait('location.pathname.startsWith("/w/")');
+			const before = await b.evaluate("location.href");
+			assert.equal(new URL(String(before)).search, `?app=${WINDOW_APP}`);
+			await b.evaluate("window.before = true");
+			await b.reload();
+			await b.wait(`window.before === undefined && ${TITLE} === ${JSON.stringify(title)}`);
+			await b.wait(what);
+			assert.equal(await b.evaluate("location.href"), before);
+			assert.equal(await b.evaluate(BARE), true, title);
+			assert.deepEqual(await b.evaluate("window.aroundIt"), [], title);
+		};
+		await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: `window.aroundIt = [];
+				new MutationObserver(() => {
+					const found = document.querySelector("[data-title-bar], [data-corner-button], [data-coding-rail]");
+					if (found !== null) window.aroundIt.push(found.outerHTML.slice(0, 80));
+				}).observe(document, { childList: true, subtree: true });`,
+		});
+		await w.page.open(windowOf(w.home, thing));
+		await reloads("Start here");
+		await followed(b, `/at/w/${w.home}/t/${other}?from=${WINDOW_APP}`);
+		await reloads("The other one");
+		// Pi's own place opens with the coding app.
+		await followed(b, `/at/w/${w.pi}?from=${WINDOW_APP}`);
+		await b.wait(`location.pathname === "/w/${w.pi}" && ${TITLE} !== "The other one"`);
+		const pi = await b.evaluate<string>(TITLE);
+		await reloads(pi);
+		await followed(b, `/at/w/${w.home}/t/${thing}/settings?from=${WINDOW_APP}`);
+		await reloads("Start here", shown(`[data-things-settings="thing"]`));
+		await b.back();
+		await b.wait(`location.pathname === "/w/${w.pi}"`);
+		await reloads(pi);
+		await b.back();
+		await reloads("The other one");
+		await b.back();
+		await reloads("Start here");
+	});
+
+	it("comes up as the window of an app of a place that opens with another app", async () => {
+		const b = await opened(WINDOW);
+		await w.page.open(windowOf(w.pi));
+		await b.wait('location.pathname.startsWith("/w/")');
+		await b.wait(shown("[data-desktop-apps-window]"));
+		await b.reload();
+		await b.wait(shown("[data-desktop-apps-window]"));
+		assert.equal(await b.evaluate("location.search"), `?app=${WINDOW_APP}`);
+		assert.equal(await b.evaluate(BARE), true);
+	});
+});
+
 describe("says why it shows nothing", () => {
 	it("deleted while it shows: that it is gone, never the place around it; so after a reload", async () => {
 		const b = await opened(WINDOW);
@@ -181,6 +247,7 @@ describe("says why it shows nothing", () => {
 		await w.server.host.root(async (ctx) => (await ctx.get(Things, {})).remove({ thing }, ctx), context);
 		await b.wait(shown("[data-desktop-apps-cover]"));
 		await b.wait(says("This isn't here any more"));
+		await b.wait(says("remove this app in its window's menu"));
 		assert.equal(await b.evaluate(`location.pathname`), `/at/w/${w.home}/t/${thing}`);
 		await shot(w, "window-gone");
 		await b.reload();
@@ -227,9 +294,10 @@ describe("the first start", () => {
 			const row = {
 				...{ app, person: w.me.person, name: "First", workspace: w.home, thing, system: "windows" as const },
 				...{ origin: w.page.origin, machine: "", computer: "", state: "installed" as const, fetched: false },
-				...{ linkUntil: link.until, gone: false, createdAt: link.until },
+				...{ linkMadeAt: link.madeAt, linkUntil: link.until, handedAt: NO_TIME, keyUntil: NO_TIME },
+				...{ opened: false, gone: false, bare: false, createdAt: link.madeAt },
 			};
-			await (await ctx.get(AppsStore, {})).put({ row, icon: [], link }, ctx);
+			await (await ctx.get(AppsStore, {})).add({ row, icon: [], link }, ctx);
 		}, context);
 		return { secret, start: startAddress("", app, secret) };
 	}
@@ -248,6 +316,49 @@ describe("the first start", () => {
 		await w.page.open(start);
 		await b.wait(says("was used already or ran out"));
 		await shot(w, "start-used");
+	});
+
+	it("leaves the link good in a browser that is signed in already, and says so", async () => {
+		const b = await opened(WINDOW);
+		const { start } = await startOf(await makeDocument(w, w.home, "First"));
+		await w.page.open(start);
+		await b.wait(says("This browser is signed in to your Pi already"));
+		await shot(w, "start-other");
+		await b.evaluate(SIGN_OUT);
+		await w.page.open(start);
+		await b.wait(`${TITLE} === "First"`);
+	});
+
+	it("the page of an app being removed ends it and says done; without its sign-in, and when the Pi is away, failed", async () => {
+		const b = await opened(WINDOW);
+		const { start } = await startOf(await makeDocument(w, w.home, "First"));
+		const removed = "/_pi-roam/sign-in/desktop-app/removed";
+		const signIn = await b.evaluate<string>(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+		const apps = () => listed(w, w.me).then((rows) => rows.length);
+		await w.page.open(removed);
+		await b.wait('location.hash === "#failed"');
+		assert.equal(await apps(), 1, "a browser of its person is not the app");
+		assert.equal(await b.evaluate(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`), signIn);
+		await b.evaluate(SIGN_OUT);
+		await w.page.open(start);
+		await b.wait(`${TITLE} === "First"`);
+		const { identifier } = (await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: 'window.fetch = async () => { throw new TypeError("offline"); };',
+		})) as { readonly identifier: string };
+		await w.page.open(removed);
+		await b.wait('location.hash === "#failed"');
+		assert.equal(await apps(), 1);
+		await b.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+		await w.page.open(`/at/w/${w.home}?app=${WINDOW_APP}`);
+		await b.wait(shown("[data-desktop-apps-window]"));
+		await w.page.open(removed);
+		await b.wait('location.hash === "#done"');
+		assert.equal(await apps(), 0);
+		await shot(w, "removed");
+		await b.reload();
+		await b.wait('location.hash === "#failed"');
+		await w.page.open(windowOf(w.home));
+		await b.wait(shown("[data-desktop-apps-signed-out]"));
 	});
 
 	it("can be tried again when the Pi doesn't answer, and is in no history then either", async () => {

@@ -26,6 +26,8 @@ import {
 	pluginCopy,
 	redeem,
 	refusedWith,
+	request,
+	startIn,
 	type World,
 	whoIs,
 	world,
@@ -49,11 +51,14 @@ after(() => rm(plugin, { recursive: true, force: true }));
 
 const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => w.server.host.root(fn, context);
 
-async function macApp(name: string, thing?: string, workspace = w.home) {
+/** An app on a Mac whose command was fetched, and its start's token; without `fetched`, one whose command waits. */
+async function macApp(name: string, thing?: string, workspace = w.home, fetched = true) {
 	const args = { workspace, name, icon: ICON, system: "macos" as const, ...(thing && { thing: thing as never }) };
 	const handed = await mine(w, w.me, (apps, ctx) => apps.download(args, ctx));
-	return { app: handed.app, token: /mac\/([^']+)'/.exec((handed as { command: string }).command)![1]! };
+	assert.ok(handed.kind === "macos");
+	return { app: handed.app, token: fetched ? startIn(await scriptOf(handed.command))! : "" };
 }
+const scriptOf = async (command: string) => (await request(w, new URL(/'([^']+)'/.exec(command)![1]!).pathname)).text();
 const rowOf = async (app: AppId) => (await listed(w, w.me)).find((row) => row.app === app);
 const iconOf = (app: AppId) => asServer(async (ctx) => (await ctx.get(AppsStore, {})).icon({ app }, ctx));
 
@@ -115,29 +120,54 @@ it("an app of an archived place stays: it can come back", async () => {
 it("an app on a computer that is no longer connected is signed in anew by a download of the same app", async () => {
 	const { machine } = await makeComputer(w, w.home, "Left Mac", "macos-15");
 	const args = { workspace: w.home, name: "x", icon: ICON, machine };
-	const { app } = await mine(w, w.me, (apps, ctx) => apps.install(args, ctx));
+	const installed = await mine(w, w.me, (apps, ctx) => apps.install(args, ctx));
+	assert.ok(installed.kind === "installed");
+	const { app } = installed;
 	await asServer(async (ctx) => (await ctx.get(Things, {})).remove({ thing: machine }, ctx));
 	await asServer(lookAround);
 	const row = (await rowOf(app))!;
 	assert.deepEqual([row.computer, row.connected, row.gone], ["Left Mac", false, false]);
 	const handed = await mine(w, w.me, (apps, ctx) => apps.renew({ app }, ctx));
-	assert.deepEqual([handed.kind, handed.app], ["macos", app]);
+	assert.ok(handed.kind === "macos");
+	assert.equal(handed.app, app);
 	assert.deepEqual(await mine(w, w.me, (apps, ctx) => apps.remove({ app }, ctx)), { icon: "there" });
 });
 
-it("a download nobody fetched goes after a day, one that was fetched stays", async (t: TestContext) => {
-	const never = await macApp("Never fetched");
-	const fetched = await macApp("Fetched");
-	await asServer(async (ctx) => (await ctx.get(AppsStore, {})).note({ app: fetched.app, fetched: true }, ctx));
+it("a download nobody fetched goes after a day; one never opened in time loses its icon; an opened one keeps it", async (t: TestContext) => {
+	const never = await macApp("Never fetched", undefined, w.home, false);
+	const late = await macApp("Never opened");
+	const opened = await macApp("Opened");
+	const twice = await macApp("Handed out again");
+	await redeem(w, opened.token);
 	await asServer(lookAround);
 	assert.ok(await rowOf(never.app));
+	assert.equal((await iconOf(late.app)).length, 6);
 	const now = Date.now();
 	t.mock.method(Date, "now", () => now + 25 * 60 * 60_000);
+	const next = await mine(w, w.me, (apps, ctx) => apps.renew({ app: twice.app }, ctx));
 	await asServer(lookAround);
-	assert.deepEqual(
-		(await listed(w, w.me)).map((row) => row.app),
-		[fetched.app],
+	assert.ok(
+		next.kind === "macos" && startIn(await scriptOf(next.command)),
+		"handed out again just now, it waits once more",
 	);
+	const rows = await listed(w, w.me);
+	assert.deepEqual(rows.map(({ name, renewable }) => `${name}: ${renewable}`).sort(), [
+		"Handed out again: true",
+		"Never opened: false",
+		"Opened: true",
+	]);
+	assert.deepEqual(await iconOf(late.app), []);
+	assert.equal((await iconOf(opened.app)).length, 6);
+	await refusedWith(
+		mine(w, w.me, (apps, ctx) => apps.renew({ app: late.app }, ctx)),
+		"neverOpened",
+	);
+	// Signed out and handed out again, but not opened in time: it is on a computer all the same.
+	const again = await mine(w, w.me, (apps, ctx) => apps.renew({ app: opened.app }, ctx));
+	assert.ok(again.kind === "macos" && startIn(await scriptOf(again.command)));
+	t.mock.method(Date, "now", () => now + 60 * 60 * 60_000);
+	await asServer(lookAround);
+	assert.equal((await iconOf(opened.app)).length, 6);
 });
 
 it("a restart keeps the apps, their links and sign-ins; an install it cut off is said to be unsure", async () => {
@@ -149,14 +179,11 @@ it("a restart keeps the apps, their links and sign-ins; an install it cut off is
 	const server = await w.server.restart(context);
 	w = { ...w, server, close: () => server.close(context) };
 	const rows = await listed(w, w.me, (rows) => rows.some((row) => row.state === "unsure"));
-	assert.deepEqual(
-		rows.map(({ name, state }) => [name, state]),
-		[
-			["Stays", "download"],
-			["Signed in", "download"],
-			["Cut off", "unsure"],
-		],
-	);
+	assert.deepEqual(rows.map(({ name, state }) => `${name}: ${state}`).sort(), [
+		"Cut off: unsure",
+		"Signed in: download",
+		"Stays: download",
+	]);
 	assert.equal((await redeem(w, token)).status, 200);
 	assert.ok(await whoIs(w, signIn));
 	assert.equal((await rowOf(app))!.opensUntil, 0);

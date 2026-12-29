@@ -37,7 +37,8 @@ import { FIRST_CHOICE, type IconChoice, IconControls, IconPreview, lookOf } from
 import { iconPictures } from "./icon-draw.ts";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
-import { type AppId, type AppSystem, type Handed, MyDesktopApps } from "./own.ts";
+import { type Asks, OthersAsk } from "./others-ask.tsx";
+import { type AppId, type AppSystem, type HandedApp, MyDesktopApps } from "./own.ts";
 import { type HeldApps, useComputers } from "./use-computers.ts";
 import { appTargetOf } from "./window-home.ts";
 
@@ -146,9 +147,10 @@ function Form({
 	const change = useCallback((next: (before: IconChoice) => IconChoice) => setIcon(next), []);
 	const action = useAction(apps);
 	const [going, setGoing] = useState<Where>();
-	const [handed, setHanded] = useState<{ readonly where: Where; readonly handed: Handed }>();
+	const [handed, setHanded] = useState<{ readonly where: Where; readonly handed: HandedApp }>();
+	const [asks, setAsks] = useState<{ readonly where: Where; readonly asks: Asks }>();
 	const { workspace, thing } = choice.target;
-	const go = async (where: Where) => {
+	const go = async (where: Where, knowing?: string) => {
 		setGoing(where);
 		const { system } = where;
 		const result = await action.run(async (ctx) => {
@@ -157,18 +159,38 @@ function Form({
 				...(thing === undefined ? {} : { thing }),
 				icon: await iconPictures(lookOf(icon, name), system),
 			};
-			if (where.kind === "computer") return apps.plain.install({ ...app, machine: where.machine }, ctx);
+			if (where.kind === "computer") {
+				const known = knowing === undefined ? {} : { knowing };
+				return apps.plain.install({ ...app, machine: where.machine, ...known }, ctx);
+			}
 			return apps.plain.download({ ...app, system }, ctx);
 		});
 		setGoing(undefined);
-		if (result.kind === "done") setHanded({ where, handed: result.value });
+		if (result.kind !== "done") return;
+		const { value } = result;
+		setAsks(value.kind === "asks" ? { where, asks: value } : undefined);
+		if (value.kind !== "asks") setHanded({ where, handed: value });
 	};
 	const again = async (where: Where, app: AppId) => {
 		const result = await action.run((ctx) => apps.plain.renew({ app }, ctx));
-		if (result.kind === "done") setHanded({ where, handed: result.value });
+		if (result.kind === "done" && result.value.kind !== "asks") setHanded({ where, handed: result.value });
 	};
 	const appsHref = href(MeModalRoute, meRoute.format({ kind: "section", name: APPS_SECTION }));
 	const count = apps.data.apps.rows.length;
+	if (asks !== undefined) {
+		return (
+			<>
+				<OthersAsk
+					asks={asks.asks}
+					key={asks.asks.users.key}
+					onNo={() => setAsks(undefined)}
+					onYes={() => void go(asks.where, asks.asks.users.key)}
+					pending={action.pending}
+				/>
+				<ErrorLine text={action.error} />
+			</>
+		);
+	}
 	if (handed !== undefined) {
 		return (
 			<>
@@ -274,9 +296,10 @@ function Places({
 				<RowHeading>{t("connected")}</RowHeading>
 				{computers.length === 0 ? <RowNote>{t(isLooking ? "looking" : "noComputers")}</RowNote> : null}
 				<RowList>
-					{computers.map(({ machine, name, system, isOnline }) => {
+					{computers.map(({ machine, name, system, isOnline, users }) => {
 						const isGoing = going?.kind === "computer" && going.machine === machine;
-						const says = system === undefined ? t("looking") : isOnline ? undefined : t("offline");
+						const shared = users === "others" ? "othersUse" : users === "unknown" ? "othersMay" : undefined;
+						const says = system === undefined ? "looking" : isOnline ? shared : "offline";
 						return (
 							<ChoiceRow
 								Icon={ComputerIcon}
@@ -284,7 +307,7 @@ function Places({
 								description={
 									isGoing
 										? t("installing", name)
-										: [system && SYSTEMS[system], says].filter(Boolean).join(" · ")
+										: [system && SYSTEMS[system], says && t(says)].filter(Boolean).join(" · ")
 								}
 								disabled={disabled || !isOnline}
 								key={machine}
@@ -294,6 +317,9 @@ function Places({
 						);
 					})}
 				</RowList>
+				{computers.some(({ users }) => users === "agents") ? (
+					<RowNote data={{ "data-desktop-apps-agents": "" }}>{t("agentsUse")}</RowNote>
+				) : null}
 			</section>
 			<section className={styles.places}>
 				<RowHeading>{t("otherComputer")}</RowHeading>

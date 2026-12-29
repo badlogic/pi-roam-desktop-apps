@@ -6,7 +6,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type Held, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useEffect, useMemo, useState } from "react";
-import type { AppSystem, MyDesktopApps } from "./own.ts";
+import type { AppSystem, MyDesktopApps, Users } from "./own.ts";
 
 /** The person's apps, held. */
 export type HeldApps = Held<typeof MyDesktopApps, readonly ["apps"]>;
@@ -18,9 +18,11 @@ export type ComputerChoice = {
 	/** What it runs; `undefined` while it is asked, `null` for one that is off and was never seen. */
 	readonly system: AppSystem | null | undefined;
 	readonly isOnline: boolean;
+	/** Who else gets at its files, once it answered. */
+	readonly users: Users["who"] | undefined;
 };
 
-type Seen = { readonly system: AppSystem | "none" | null; readonly online: boolean };
+type Seen = { readonly system: AppSystem | "none" | null; readonly online: boolean; readonly users?: Users };
 
 /** The computers at `workspace`, by name; `isLooking` while one of them is still asked. */
 export function useComputers(apps: HeldApps, workspace: WorkspaceId) {
@@ -51,7 +53,7 @@ export function useComputers(apps: HeldApps, workspace: WorkspaceId) {
 		const computers = usable.flatMap(({ machine, name }): ComputerChoice[] => {
 			const found = seen.get(machine);
 			if (found?.system === "none") return [];
-			return [{ machine, name, system: found?.system, isOnline: found?.online === true }];
+			return [{ machine, name, system: found?.system, isOnline: found?.online === true, users: found?.users?.who }];
 		});
 		return {
 			computers,

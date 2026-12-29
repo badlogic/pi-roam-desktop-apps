@@ -19,7 +19,7 @@ import {
 	useScreenId,
 	ViewHostProvider,
 } from "@earendil-works/pi-roam/v1/web";
-import { targetKey } from "@earendil-works/pi-roam/v1/web/kit";
+import { targetKey, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { SETTINGS_PIECE, WindowApp, windowPath } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -46,11 +46,14 @@ type Last = { readonly screen: string; readonly focus: Target | null; readonly p
 /** The window (see the file's head). */
 export function WindowView({ focus, path, route }: AppProps<WindowRoute>) {
 	const screen = useScreenId();
+	const address = useRoute();
 	const [last, setLast] = useState<Last>({ screen, focus, path });
 	// Pi leads a page whose target went to the place above it, on the same screen. An app is about its target alone: it
 	// says that it is gone instead.
 	const wentUp = last.screen === screen && last.focus !== null && isAbove(focus, last);
-	if (!wentUp && (last.screen !== screen || last.focus !== focus || last.path !== path))
+	// A step to another page has its screen a moment before its target: what still shows is not that screen's.
+	const isThere = focus !== null && "target" in address && targetKey(address.target) === targetKey(focus);
+	if (!wentUp && isThere && (last.screen !== screen || last.focus !== focus || last.path !== path))
 		setLast({ screen, focus, path });
 	useLayoutEffect(() => {
 		if (wentUp && last.focus !== null) redirect(windowPath(appTargetOf(last.focus)));

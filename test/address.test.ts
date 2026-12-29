@@ -7,23 +7,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import type { HandedOut } from "../own.ts";
 import {
 	HOST,
 	ICON,
 	makeComputer,
 	mine,
+	type NamedWorld,
 	pluginCopy,
 	refusedWith,
 	request,
+	signedIn,
+	startIn,
 	startOf,
+	sure,
 	thisDevice,
-	type World,
 	world,
 } from "./world.ts";
 
 let plugin: string;
 let folder: string;
-let w: World;
+let w: NamedWorld;
 const path = process.env.PATH;
 
 before(async () => {
@@ -49,7 +53,15 @@ after(async () => {
 });
 
 const install = (machine: MachineId, host: string | undefined) =>
-	mine(w, w.me, (apps, ctx) => apps.install({ workspace: w.home, name: "x", icon: ICON, machine }, ctx), host);
+	sure((knowing) =>
+		mine(
+			w,
+			w.me,
+			(apps, ctx) =>
+				apps.install({ workspace: w.home, name: "x", icon: ICON, machine, ...(knowing && { knowing }) }, ctx),
+			host,
+		),
+	);
 const download = (host: string | undefined) =>
 	mine(
 		w,
@@ -98,4 +110,44 @@ it("a Pi with a host name gives that one, on its own computer and through a rela
 	assert.match(JSON.stringify(await download(local())), new RegExp(`'https://${HOST}/`));
 	assert.match(JSON.stringify(await download("other.example.test")), /'https:\/\/other\.example\.test\//);
 	assert.deepEqual(await reach(local()), { others: true });
+});
+
+it("a host name that changed is in all that is made from then on; one that is gone in nothing, and it says so", async () => {
+	w = await world(plugin, { hosts: [HOST] });
+	const { machine, folder } = await makeComputer(w, w.home, "PC", "windows");
+	const { app } = await install(machine, local());
+	const args = { workspace: w.home, name: "x", icon: ICON };
+	const handOut = (system: "macos" | "windows") =>
+		mine(w, w.me, (apps, ctx) => apps.download({ ...args, system }, ctx), local());
+	const [first, second, exe] = [await handOut("macos"), await handOut("macos"), await handOut("windows")];
+	const me = await signedIn(w, w.me);
+	const fetched = async (handed: HandedOut) => {
+		if (handed.kind === "windows") {
+			const token = w.server.token(me);
+			return request(w, `/x/badlogic.desktop-apps/windows/${handed.app}`, { token, host: local() });
+		}
+		return request(w, new URL(/'([^']+)'/.exec(handed.command)![1]!).pathname, { host: local() });
+	};
+	const renew = () =>
+		sure((knowing) => mine(w, w.me, (apps, ctx) => apps.renew({ app, ...(knowing && { knowing }) }, ctx), local()));
+	const appJson = async () => JSON.parse(await readFile(join(folder, "Pi Apps/apps", app, "app.json"), "utf8"));
+	assert.equal(new URL((await appJson()).url).host, HOST);
+
+	w = await w.renamed(["new.example.test"]);
+	const script = await (await fetched(first)).text();
+	const start = /'([\w+/=]+)' \| base64 -d > "\$folder\/start"/.exec(script)![1]!;
+	assert.equal(new URL(Buffer.from(start, "base64").toString()).host, "new.example.test");
+	assert.ok(!Buffer.from(await (await fetched(exe)).arrayBuffer()).includes(HOST));
+	await renew();
+	assert.deepEqual(
+		[(await appJson()).url, (await appJson()).start].map((url) => new URL(url).host),
+		["new.example.test", "new.example.test"],
+	);
+
+	w = await w.renamed([]);
+	assert.match(await (await fetched(second)).text(), /no address of its own/);
+	assert.equal((await fetched(exe)).status, 409);
+	await refusedWith(renew(), "noAddress");
+	w = await w.renamed([HOST]);
+	assert.ok(startIn(await (await fetched(second)).text()), "none of it used the command up");
 });
