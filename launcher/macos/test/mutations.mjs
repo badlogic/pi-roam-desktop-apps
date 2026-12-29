@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const macos = fileURLToPath(new URL("..", import.meta.url));
 const [page, app, file, dialogs, downloads] = ["Page", "App", "AppFile", "Dialogs", "Downloads"].map((name) => `src/${name}.swift`);
-const w = "window", s = "scripts", r = "rules";
+const removing = "src/Removing.swift";
+const w = "window", s = "scripts", r = "rules", f = "files", d = "removing";
 // [what is broken, file, from, to, test file, its test's name]
 const all = [
 	["the start address stays after it worked", page, "if app.isReached(web.url) { startWorked() }", "", w, "the first start signs in"],
@@ -20,11 +21,11 @@ const all = [
 	["one click opens many links", page, "\t\tgesture = nil\n", "", w, "links to other places"],
 	["any scheme is opened", page, 'guard ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return false }', "", w, "links to other places"],
 	["a second process may run", file, "return flock(file, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK", "return true", w, "a second start"],
-	["attachments are shown", page, "isFile || !response.canShowMIMEType", "!response.canShowMIMEType", w, "downloads go to"],
-	["an error's page is saved as the file", downloads, "status >= 400", "status >= 4000", w, "downloads go to"],
-	["half a file stays", downloads, "\t\tif let file { try? FileManager.default.removeItem(at: file) }\n\t\tfailed(", "\t\tfailed(", w, "downloads go to"],
-	["it quits over a running download", app, "guard page?.isDownloading == true else { return true }", "return true", w, "downloads go to"],
-	["the context menu's downloads are dropped", page, "@objc(_webView:contextMenuDidCreateDownload:)", "@objc", w, "context menu"],
+	["attachments are shown", page, "isFile || !response.canShowMIMEType", "!response.canShowMIMEType", f, "each download asks"],
+	["an error's page is saved as the file", downloads, "status >= 400", "status >= 4000", f, "each download asks"],
+	["it is written straight over the old file", downloads, 'completionHandler(folder.appending(path: "download"))', "try? FileManager.default.removeItem(at: target); completionHandler(target)", f, "a save that fails or is cut off"],
+	["it quits over a running download", app, "guard page?.isDownloading == true else { return true }", "return true", f, "a save that fails or is cut off"],
+	["the context menu's downloads are dropped", page, "@objc(_webView:contextMenuDidCreateDownload:)", "@objc", f, "context menu"],
 	["a proxy's error is shown", page, "[502, 503, 504]", "[599]", w, "the Pi goes and comes back"],
 	["it does not try again by itself", page, "MainActor.assumeIsolated { self?.tryAgain() }", "_ = self", w, "the Pi goes and comes back"],
 	["an ended page stays empty", page, 'say("The page stopped"', 'if app.id.isEmpty { say("", "", again: nil) }; if !app.id.isEmpty { return }; say("The page stopped"', w, "process ended"],
@@ -46,9 +47,25 @@ const all = [
 	["the running app is not closed", "install.sh", "\t\tquit || fail", "\t\ttrue || fail", w, "an install over the running app"],
 	["it is reopened though nothing changed", "install.sh", 'if [ -n "$start" ] || ! diff -r "$target" "$new" >/dev/null 2>&1; then', "if true; then", w, "an install over the running app"],
 	["quarantine comes along", "install.sh", 'cat "$folder/pi-app" >"$new/Contents/MacOS/pi-app"', 'cp -p "$folder/pi-app" "$new/Contents/MacOS/pi-app"', s, "files a browser downloaded"],
-	["uninstall leaves the app running", "uninstall.sh", 'quit || fail "The running app', 'true || fail "The running app', w, "an uninstall while it runs"],
+	["uninstall leaves the app running", "uninstall.sh", '\n\nquit || fail "The running app', '\n\ntrue || fail "The running app', w, "an uninstall while it runs"],
 	["uninstall leaves WebKit's folders", "uninstall.sh", '"$library/WebKit/$bundle"', '"$library/WebKit/none"', w, "an uninstall while it runs"],
 	["uninstall takes any id", "uninstall.sh", "'' | *[!a-z0-9]*) fail", "never) fail", s, "uninstall: only its own"],
+	["the folder is not remembered", downloads, "\t\t\tSelf.folder = chosen.deletingLastPathComponent()\n", "", f, "each download asks"],
+	["a file dropped beside opens in the window", page, "if !target.isMainFrame || origin == app.origin { return .allow }", "if !target.isMainFrame || origin == app.origin || url.isFileURL { return .allow }", f, "a drop nobody takes"],
+	["folders can't be chosen", dialogs, "panel.canChooseDirectories = parameters.allowsDirectories", "panel.canChooseDirectories = false", f, "several files, a folder"],
+	["one file only", dialogs, "panel.allowsMultipleSelection = parameters.allowsMultipleSelection", "panel.allowsMultipleSelection = false", f, "several files, a folder"],
+	["the menu does not tell the Pi", app, "farewell = Farewell(app) { [weak self] why in self?.uninstall(app, told: why == nil) }", "uninstall(app, told: true)", d, "asks once, tells the Pi"],
+	["it waits for the Pi without end", removing, "seconds: TimeInterval = 5", "seconds: TimeInterval = 60", d, "can't be told"],
+	["it does not say that the Pi was not told", app, "elif [ \"$4\" = false ]", "elif false", d, "can't be told"],
+	["uninstall.sh tells nobody", "uninstall.sh", 'if [ -z "$option" ]; then', "if false; then", d, "uninstall.sh tells the Pi"],
+	["uninstall.sh tells what is known", "uninstall.sh", 'if [ -z "$option" ]; then', "if true; then", d, "uninstall.sh tells the Pi"],
+	["an app that was moved is not found", "uninstall.sh", "moved() { sed -n", "moved() { false && sed -n", d, "still somewhere"],
+	["nothing is swept at a start", app, "\t\t\tSweep.run(own: app.id)\n", "", d, "once it left the Trash"],
+	["the Trash counts as gone", removing, 'return lstat("/.vol/\\(info.st_dev)/\\(number)", &info) == 0 || errno != ENOENT', "return number == Place(of: Bundle.main.bundleURL)?.number", d, "once it left the Trash"],
+	["a disk that is away counts as gone", removing, 'guard let disk = disks[place.disk] else { note("kept, its disk is not here"); continue }', "let disk = disks[place.disk] ?? myDisk", d, "a disk that is not here"],
+	["another copy counts for nothing", removing, "if isKnownElsewhere(AppFile.bundlePrefix + id)", "if false", d, "still somewhere"],
+	["any folder is swept", removing, "where id != own && isID(id) &&", "where id != own &&", d, "touches nothing"],
+	["an app that runs is swept", "uninstall.sh", 'if [ "$option" = --left ] && {', "if false && {", d, "touches nothing"],
 ].filter(([what]) => what.includes(process.argv.slice(2).join(" ")));
 
 /** Runs one test in `folder`: whether it passed, and why not. */

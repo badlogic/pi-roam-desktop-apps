@@ -165,7 +165,16 @@ test("an app that is still somewhere keeps its data", async () => {
 	const folder = join(temp(), "a\nfolder");
 	mkdirSync(folder);
 	renameSync(deep.path, join(folder, "x.app"));
-	await sweep(by);
+	// A copy has another number on the disk; macOS knows it once the Finder showed it.
+	const copied = await used("Copied");
+	const copy = `/Applications/${copied.id}.app`;
+	cpSync(copied.path, copy, { recursive: true });
+	rmSync(copied.path, { recursive: true });
+	sh("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", copy);
+	const says = await sweep(by);
+	assert.match(says, new RegExp(`${copied.id}: kept, there is another copy`));
+	assert.ok(existsSync(webData(copied.id)));
+	rmSync(copy, { recursive: true });
 	for (const app of [renamed, moved, deep]) assert.ok(existsSync(webData(app.id)) && existsSync(dataOf(app.id)), app.path);
 	// Started from its new place, it is found there by an uninstall and an install.
 	for (const [app, path] of [[moved, at], [deep, join(folder, "x.app")]]) {
@@ -244,7 +253,7 @@ test("the sweep touches nothing it does not know", async () => {
 	assert.ok(existsSync(dataOf(running.id)) && pids(running.id).length === 1, "an app that runs");
 	// It can't be asked by its id: macOS finds no app of it any more.
 	process.kill(pids(running.id)[0], "SIGTERM");
-	await until("gone", () => !pi.isUp());
+	await until("ended", () => pids(running.id).length === 0 && !pi.isUp());
 	await sweep(by);
 	await until("swept", () => leftovers(running.id).length === 0);
 	for (const name of Object.keys(mine)) rmSync(join(root, name), { recursive: true });
