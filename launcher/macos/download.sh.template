@@ -1,0 +1,46 @@
+#!/bin/sh
+# Installs a desktop app from your Pi: https://github.com/badlogic/pi-roam-desktop-apps
+#
+# The Pi made this script for one app and one person: it holds the app's files and an address that signs in once. It
+# writes to ~/Applications/Pi Apps and ~/Library/Application Support/Pi Apps, nothing else.
+
+# All of it is one function, called in the last line: a download cut off half way runs nothing.
+install_app() {
+	set -u
+	umask 077
+	if [ "$(uname -s)" != Darwin ]; then
+		echo "This app is for a Mac." >&2
+		return 1
+	fi
+	folder=$(mktemp -d "${TMPDIR:-/tmp}/pi-app.XXXXXX") || return 1
+	trap 'rm -rf "$folder"' EXIT
+	trap 'exit 1' HUP INT TERM
+	base64 -D >"$folder/install.sh" <<'END'
+{{install.sh}}
+END
+	base64 -D >"$folder/pi-app" <<'END'
+{{pi-app}}
+END
+	base64 -D >"$folder/Info.plist" <<'END'
+{{Info.plist}}
+END
+	base64 -D >"$folder/app.icns" <<'END'
+{{app.icns}}
+END
+	base64 -D >"$folder/app.json" <<'END'
+{{app.json}}
+END
+	base64 -D >"$folder/start" <<'END'
+{{start}}
+END
+	# No start address in this one.
+	if [ ! -s "$folder/start" ]; then rm -f "$folder/start"; fi
+	if answer=$(sh "$folder/install.sh" "$folder" --open </dev/null 2>"$folder/log"); then
+		echo "Installed: $(printf '%s\n' "$answer" | tail -n 1 | plutil -extract app raw -o - -)"
+		return 0
+	fi
+	echo "The app was not installed: $(printf '%s\n' "$answer" | tail -n 1 | plutil -extract error raw -o - -)" >&2
+	cat "$folder/log" >&2
+	return 1
+}
+install_app
