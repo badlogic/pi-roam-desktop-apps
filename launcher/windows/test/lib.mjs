@@ -25,12 +25,31 @@ export const appFolder = (id) => join(root, "apps", id);
 export const launchers = () => (existsSync(join(root, "launcher")) ? readdirSync(join(root, "launcher")) : []);
 export const hashOf = (exe) => sha(readFileSync(exe)).slice(0, 16);
 
+// Pictures of the whole screen, on a build machine only: anywhere else it is someone's.
+export function picture(name) {
+	if (!process.env.PI_TEST_REAL_INPUT) return;
+	mkdirSync(join(obj, "pictures"), { recursive: true });
+	const file = join(obj, "pictures", `${name.replace(/[^\w .-]+/g, "-").slice(0, 80)}.png`);
+	spawnSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $s.Width, $s.Height; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($s.Left, $s.Top, 0, 0, $b.Size); $b.Save('${file}')`]);
+}
+// What was on the screen when a test waited in vain.
+let looks = 0;
+function look(what) {
+	if (!process.env.PI_TEST_REAL_INPUT || looks >= 40) return;
+	picture(`waited ${++looks} ${what}`);
+	const windows = ask("windows", 0).filter((w) => w.rect[2] > 0).map((w) => `${w.pid} ${w.class} "${w.title}" ${w.rect}${w.foreground ? " in front" : ""}`);
+	console.log(`waited in vain (${looks}) for "${what}":\n  ${windows.join("\n  ")}`);
+}
+
 export async function until(what, test, ms = 15000) {
 	const end = Date.now() + ms;
 	for (;;) {
 		const got = await test();
 		if (got) return got;
-		if (Date.now() > end) throw new Error(`Waited ${ms} ms for: ${what}`);
+		if (Date.now() > end) {
+			look(what);
+			throw new Error(`Waited ${ms} ms for: ${what}`);
+		}
 		await sleep(50);
 	}
 }
@@ -99,7 +118,7 @@ export const dialogOf = (pid, title = "") => ask("windows", pid, "#32770").find(
 export const saveDialog = (id) => until("the Save dialog", () => dialogOf(windowsOf(id)[0].pid, "Save As"));
 export function answerSave(box, path) {
 	// Not waited for: pressing Save returns only once the question whether to replace is answered.
-	return new Promise((done) => { const p = spawn(join(obj, "probe.exe"), ["saveas", box.hwnd, ...(path ? [path] : [])]); let out = ""; p.stdout.on("data", (d) => { out += d; try { done(JSON.parse(out).suggested); } catch {} }); p.on("close", () => done(null)); });
+	return new Promise((done, fail) => { const p = spawn(join(obj, "probe.exe"), ["saveas", box.hwnd, ...(path ? [path] : [])], { stdio: ["ignore", "pipe", process.env.PI_TEST_REAL_INPUT ? "inherit" : "ignore"] }); let out = ""; p.stdout.on("data", (d) => { out += d; }); p.stdout.on("data", () => { try { const said = JSON.parse(out); if (said.error) fail(new Error(`the Save dialog: ${said.error}`)); else done(said.suggested); } catch {} }); p.on("close", (code) => fail(new Error(`the Save dialog was not answered: ${code} ${out}`))); });
 }
 // What one app uses in memory, all its processes: the private working set, as the Task Manager counts.
 export function memoryOf(id) {

@@ -26,3 +26,10 @@ static inline HRESULT withArguments(PCWSTR browser, PCWSTR data, ICoreWebView2En
   return CreateCoreWebView2EnvironmentWithOptions(browser, data, arguments ? options.Get() : nullptr, done);
 }
 #define CreateCoreWebView2EnvironmentWithOptions withArguments
+
+// Nor does it take WEBVIEW2_BROWSER_EXECUTABLE_FOLDER there, the way to have no runtime.
+static inline HRESULT versionOf(PCWSTR browser, LPWSTR* version) {
+  if (_wgetenv(L"PI_TEST_NO_RUNTIME")) return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+  return GetAvailableCoreWebView2BrowserVersionString(browser, version);
+}
+#define GetAvailableCoreWebView2BrowserVersionString versionOf

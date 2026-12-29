@@ -117,12 +117,22 @@ int wmain(int argc, wchar_t** argv) {
     VARIANT v; VariantInit(&v); v.vt = VT_BSTR; v.bstrVal = SysAllocString(L"1001"); a->CreatePropertyCondition(UIA_AutomationIdPropertyId, v, &isField); v.bstrVal = SysAllocString(L"1"); a->CreatePropertyCondition(UIA_AutomationIdPropertyId, v, &isSave);
     v.vt = VT_I4; v.lVal = UIA_EditControlTypeId; a->CreatePropertyCondition(UIA_ControlTypePropertyId, v, &isEdit); v.lVal = UIA_ButtonControlTypeId; a->CreatePropertyCondition(UIA_ControlTypePropertyId, v, &isButton);
     a->CreateAndCondition(isField.Get(), isEdit.Get(), &both); a->CreateAndCondition(isSave.Get(), isButton.Get(), &bothSave);
-    box->FindFirst(TreeScope_Descendants, both.Get(), &field); box->FindFirst(TreeScope_Descendants, bothSave.Get(), &save);
+    for (int i = 0; i < 40; i++) {  // it fills in the moments after it appears
+      field.Reset(); save.Reset();
+      box->FindFirst(TreeScope_Descendants, both.Get(), &field); box->FindFirst(TreeScope_Descendants, bothSave.Get(), &save);
+      if (field && save) break;
+      Sleep(250);
+    }
     BSTR was = nullptr;
-    if (!field || !save || FAILED(field->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) || FAILED(save->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&press)))) { printf("{\"error\":\"no field or button\"}"); return 1; }
+    if (!field || !save || FAILED(field->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) || FAILED(save->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&press)))) { printf("{\"error\":\"no field or button: %d %d\"}", field != nullptr, save != nullptr); return 1; }
     value->get_CurrentValue(&was);
     printf("{\"suggested\":%s}", js(was ? was : L"").c_str()); fflush(stdout);
-    if (argc > 3) { value->SetValue(SysAllocString(argv[3])); press->Invoke(); }
+    if (argc > 3) {
+      const HRESULT set = value->SetValue(SysAllocString(argv[3]));
+      BSTR now = nullptr; value->get_CurrentValue(&now);
+      const HRESULT pressed = press->Invoke();
+      fprintf(stderr, "saveas: set %lx, now %s, pressed %lx\n", set, js(now ? now : L"").c_str(), pressed);
+    }
   } else if (cmd == L"lnk") {
     ComPtr<IShellLinkW> l; ComPtr<IPersistFile> f; ComPtr<IPropertyStore> s; wchar_t p[1024] = L"", a[4096] = L"", ic[1024] = L""; int ix = 0;
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l)))) return 1;

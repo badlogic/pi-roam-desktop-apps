@@ -155,6 +155,8 @@ test("frames are the page's business: another origin loads in one, its links out
 	const other = await server({ "/frame": "<a id=out target=_blank href='/out'>out</a> <a id=mail href='mailto:b@example.com'>mail</a>framed" });
 	const s = await server({ "*": `<iframe src="${other.base}/frame" style="width:300px;height:200px"></iframe>` });
 	const a = app({ url: `${s.base}/at/x` }), log = newLog();
+	// Without a mail program the browser drops a mailto link of a frame without a word. A build machine has none.
+	if (process.env.PI_TEST_REAL_INPUT) for (const args of [["mailto", "/ve", "/d", "URL:mailto"], ["mailto", "/v", "URL Protocol", "/d", ""], ["mailto\\shell\\open\\command", "/ve", "/d", "cmd.exe /c exit"]]) execFileSync("reg", ["add", `HKCU\\Software\\Classes\\${args[0]}`, ...args.slice(1), "/f"]);
 	await installed(a, { exe: logging });
 	const { page } = await opened(a.id, { debug: true, env: { PI_TEST_OPEN_LOG: log }, args: "--disable-features=IsolateOrigins,site-per-process" });
 	await page.is("/at/x");
@@ -422,8 +424,8 @@ test("without the WebView2 Runtime: words with the address to get it", async () 
 	const a = app();
 	await installed(a);
 	const empty = join(work, "no runtime");
-	const exe = join(root, "launcher", jsonOf(a.id, "install.json").launcher, "pi-app.exe");
-	const { pid } = JSON.parse(execFileSync(join(import.meta.dirname, "..", "obj", "probe.exe"), ["launch", "4", exe, "--app", a.id], { encoding: "utf8", env: { ...process.env, WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: empty } }));
+	const exe = ownArguments ? logging : join(root, "launcher", jsonOf(a.id, "install.json").launcher, "pi-app.exe");
+	const { pid } = JSON.parse(execFileSync(join(import.meta.dirname, "..", "obj", "probe.exe"), ["launch", "4", exe, "--app", a.id], { encoding: "utf8", env: { ...process.env, WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: empty, PI_TEST_NO_RUNTIME: "1" } }));
 	const box = await until("the words", () => boxesOf(pid)[0]);
 	assert.match(wordsOf(box), /needs Microsoft's WebView2 Runtime[\s\S]*https:\/\/developer\.microsoft\.com\/microsoft-edge\/webview2\//);
 	probe("press", buttonOf(box, "OK").hwnd);

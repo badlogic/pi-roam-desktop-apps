@@ -5,7 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
-import { answerSave, app, appFolder, ask, cleanUp, closed, command, dialogOf, folders, hashOf, installed, launchers, leftovers, logging, obj, opened, packed, pressIn, probe, processes, root, saveDialog, serve, shipped, sleep, textIn, uninstall, until, windowsOf, work } from "./lib.mjs";
+import { answerSave, app, appFolder, ask, cleanUp, closed, command, dialogOf, folders, hashOf, installed, launchers, leftovers, logging, obj, opened, packed, picture, pressIn, probe, processes, root, saveDialog, serve, shipped, sleep, textIn, uninstall, until, windowsOf, work } from "./lib.mjs";
 import { widgetRoutes } from "./widget.mjs";
 
 const skip = process.env.PI_TEST_REAL_INPUT ? false : "needs a machine without a person";
@@ -18,10 +18,6 @@ afterEach(async () => {
 after(() => skip || assert.deepEqual(leftovers(), []));
 
 const shell = (script) => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], { encoding: "utf8" });
-function picture(name) {
-	mkdirSync(join(obj, "pictures"), { recursive: true });
-	shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $s.Width, $s.Height; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($s.Left, $s.Top, 0, 0, $b.Size); $b.Save('${join(obj, "pictures", `${name}.png`)}')`);
-}
 const middle = ([x, y, w, h]) => [Math.round(x + w / 2), Math.round(y + h / 2)];
 async function doubleClick(name) {
 	const icon = await until(`the icon ${name} on the Desktop`, () => ask("find", probe("desktop").trim(), name).find((e) => e.rect[2] > 0));
@@ -210,11 +206,14 @@ test("a full disk: words, and nothing half made", { skip }, async () => {
 		assert.equal(readFileSync(file, "utf8"), "old and whole");
 		await until("no half file", () => !readdirSync(place).some((n) => n.endsWith(".part")));
 		await cleanUp();
+	} catch (error) {
+		console.log(error); // what comes below may fail for the same reason, and would hide it
+		throw error;
 	} finally {
 		// Removing the last app takes the empty folder along, the junction as well.
 		if (existsSync(root) && lstatSync(root).isSymbolicLink()) rmdirSync(root);
 		writeFileSync(script, `select vdisk file="${disk}"\r\ndetach vdisk\r\n`);
-		execFileSync("diskpart", ["/s", script]);
+		try { execFileSync("diskpart", ["/s", script]); } catch (error) { console.log(`the small disk stays: ${error.stdout}`); }
 	}
 });
 
