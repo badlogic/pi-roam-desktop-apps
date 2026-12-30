@@ -4,6 +4,17 @@ Turns a widget, a board, a document, a session or a whole place of your Pi into 
 on the desktop, a window with that one thing in it and nothing of Pi around it, its own place in the taskbar or the Dock.
 It is still your Pi: what changes there changes in the app.
 
+<a href="https://x.com/badlogicgames/status/2138192164408500333">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/install-and-remove-still.png">
+  <img src="docs/install-and-remove.webp" width="360" alt="On a phone, Mario presses Install as app for the widget File Workbench and chooses a Windows PC. On the PC's screen beside the chat, the app's icon is on the desktop. He opens it, opens an Excel file from the desktop and changes a price, is asked before the file is saved, then uninstalls the app in Windows' Settings.">
+</picture>
+</a>
+
+*A widget becomes an app on a Windows PC, opens an Excel file there, and is uninstalled again: filmed on a phone, shown at
+twice the speed. [Watch it on X](https://x.com/badlogicgames/status/2138192164408500333), with a second video of a whole
+session as an app.*
+
 ## Install
 
 Into a running Pi (Pi Roam 1.12 or newer): **Add plugin** on the Plugins page with this repository's address, or from a
