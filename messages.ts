@@ -126,7 +126,7 @@ const en = {
 	howWindows: "On Windows: Settings, Installed apps, or the menu of the app's window.",
 	howMac: "On a Mac: drag it from Applications, Pi Apps to the Trash, or use the app's menu.",
 	howPhone: "On the iPhone: hold its icon and remove it.",
-	howIphone: "On an iPhone: hold its icon, Remove App, Delete from Home Screen.",
+	howIphone: "On an iPhone: hold its icon, Delete Bookmark, Delete.",
 	removed: (name: string) => `${name} is removed.`,
 	removedIcon: (name: string, how: string) =>
 		`${name} is signed out. If its icon is still on the computer, remove it there. ${how}`,
@@ -279,7 +279,7 @@ const de: typeof en = {
 	howWindows: "Unter Windows: Einstellungen, Installierte Apps, oder das Menü des App-Fensters.",
 	howMac: "Auf einem Mac: Zieh sie aus Programme, Pi Apps in den Papierkorb, oder nimm das Menü der App.",
 	howPhone: "Auf dem iPhone: Halte ihr Symbol gedrückt und entferne es.",
-	howIphone: "Auf einem iPhone: Halte ihr Symbol gedrückt, App entfernen, Vom Home-Bildschirm löschen.",
+	howIphone: "Auf einem iPhone: Halte ihr Symbol gedrückt, „Lesezeichen löschen“, „Löschen“.",
 	removed: (name) => `${name} ist entfernt.`,
 	removedIcon: (name, how) =>
 		`${name} ist abgemeldet. Ist das Symbol noch auf dem Computer, entferne die App dort. ${how}`,

@@ -85,7 +85,7 @@ your Pi.
 - **Windows:** Settings, Installed apps. Or **Remove this app...** in the menu of the app's window (a press on its icon
   at the top left).
 - **Mac:** drag it from Applications, Pi Apps to the Trash. Or **Remove This App...** in the app's menu.
-- **iPhone:** in your Pi first, then hold its icon, **Remove App**, **Delete from Home Screen**. The phone tells your Pi
+- **iPhone:** in your Pi first, then hold its icon, **Delete Bookmark**, **Delete**. The phone tells your Pi
   nothing, so the icon's removal alone leaves the app in the list.
 - **In your Pi:** your list of apps, **Remove**. It signs out at once. From a connected computer it is taken off too; on
   any other its icon stays until you remove it there.
