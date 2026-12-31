@@ -630,6 +630,8 @@ const RULES = [
 		"phone-page",
 	],
 	["a computer shows a QR code", "handed.tsx", "const isHere = isIphone();", "const isHere = true;", "phone-page"],
+	["a phone's app waits for no manifest", "signed-out.ts", "document.head.append(policy);", "", "phone-page"],
+	["the first release's store opens", "store.ts", "	bare: bool(),", "	bare: bool(),\n	more: str(),", "store"],
 ];
 
 const only = process.argv[2] ?? "";

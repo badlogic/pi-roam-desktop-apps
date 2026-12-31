@@ -139,7 +139,8 @@ export type HandedApp = Exclude<Handed, { readonly kind: "asks" }>;
  *   gone.
  */
 export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
-	version: 1,
+	// 2: phones, in the list and in what a download hands over.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

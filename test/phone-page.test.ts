@@ -238,11 +238,18 @@ describe("an app on the home screen", () => {
 		await b.call("Page.addScriptToEvaluateOnNewDocument", {
 			source: "Object.defineProperty(navigator, 'standalone', { value: true });",
 		});
+		await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source:
+				'document.addEventListener("securitypolicyviolation", (refused) => { window.refused = refused.effectiveDirective; });',
+		});
 		const thing = await makeDocument(w, w.home, "Plan");
 		const { start } = await added(b, "Plan", thing);
 		await go(b, start);
 		await b.wait(`${TITLE} === "Plan"`);
 		assert.match(await b.evaluate('document.querySelector("meta[name=viewport]").content'), /, maximum-scale=1$/);
+		// An iPhone shows nothing until the manifest its page names has come: here it is asked for, and refused.
+		await b.call("Page.getAppManifest");
+		await b.wait('window.refused === "manifest-src"');
 		await w.server.host.root(
 			async (ctx) => (await ctx.get(Things, {})).remove({ thing: thing as never }, ctx),
 			context,

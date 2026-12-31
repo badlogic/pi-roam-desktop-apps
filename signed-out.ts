@@ -57,8 +57,16 @@ const IS_WINDOW = `new URLSearchParams(location.search).get("app") === ${JSON.st
  */
 export const START_SCRIPT = `(() => {
 	if (!(${IS_WINDOW})) return;
-	// An iPhone zooms in on a small field and never out again, which no app does.
-	if (navigator.standalone) document.querySelector("meta[name=viewport]").content += ", maximum-scale=1";
+	if (navigator.standalone) {
+		// An iPhone zooms in on a small field and never out again, which no app does.
+		document.querySelector("meta[name=viewport]").content += ", maximum-scale=1";
+		// It keeps an app white until the manifest its page names has come, however long the Pi takes, and asks for it as
+		// the link is read. The app has one of its own from when it was added, so Pi's is refused before it is asked for.
+		const policy = document.createElement("meta");
+		policy.httpEquiv = "Content-Security-Policy";
+		policy.content = "manifest-src 'none'";
+		document.head.append(policy);
+	}
 	const start = /^#start=(.+)$/.exec(location.hash)?.[1];
 	if (start) {
 		history.replaceState(history.state, "", location.pathname + location.search);

@@ -21,10 +21,10 @@ In a Pi with a host name (**Global settings → Public address**), the plugin in
 2. On the computer: the icon is on the desktop and in the Start menu under Pi Apps (Mac: in Applications in the home
    folder, under Pi Apps), with the name and the picture.
 3. Open it. The widget fills the window, nothing of Pi is around it, the window has the app's name. **Your settings →
-   Pi Apps** says *last used* today, **Sign-ins** lists *<name> (desktop app)*.
+   Desktop apps** says *last used* today, **Sign-ins** lists *<name> (desktop app)*.
 4. Close it and open it again: no sign-in page shows. Restart the Pi while it is open: the window says so and comes back.
 5. Delete the widget: the window says *This isn't here any more*.
-6. **Your settings → Pi Apps → Remove**: the window signs out, the icons are gone.
+6. **Your settings → Desktop apps → Remove**: the window signs out, the icons are gone.
 7. With **Another computer**, on a PC or Mac that is not connected:
    - Windows: download the file, open it, *More info*, *Run anyway*. The app opens signed in. Open the file a second time:
      the app comes to the front, still signed in.

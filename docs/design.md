@@ -223,6 +223,9 @@ can add one or open the dialog for it, so the person's taps are part of the way.
 - **Removing.** The phone tells nobody. The list says how the icon is removed by hand; Remove in the Pi signs the app out.
 - **Away.** The page is kept on the phone, so an app starts without the Pi. It then says that the Pi can't be reached, asks once a
   second, and goes on by itself.
+- **No white screen.** iOS shows nothing of a home screen app until the manifest its page names has come, and it asks for that as the
+  link is read. A Pi that takes the request and never answers (a phone outside its VPN) left the app white, our notice below it.
+  So the script puts `manifest-src 'none'` in the head before the link. The app was made from a manifest of its own and needs none.
 - **Zoom.** iOS zooms in on a small field and stays there. In an app `maximum-scale=1` stops that.
 - **Android** is not offered: at the Pi's own address Chrome opens Pi's installed app for every page of it.
 

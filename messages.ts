@@ -16,7 +16,7 @@ const en = {
 	app: "App window",
 	install: "Install as app",
 	provider: "Desktop app",
-	settings: "Pi Apps",
+	settings: "Desktop apps",
 
 	what: "What",
 	whatToInstall: "What becomes an app",
@@ -158,7 +158,7 @@ const en = {
 	goneTitle: "This isn't here any more",
 	goneText: "It was deleted, moved, or is no longer shared with you.",
 	goneRemove: "You can remove this app in its window's menu.",
-	goneRemovePhone: "You can remove this app in your Pi: Your settings, Pi Apps.",
+	goneRemovePhone: "You can remove this app in your Pi: Your settings, Desktop apps.",
 	failedTitle: "This didn't open",
 	backTo: (name: string) => `Back to ${name}`,
 };
@@ -167,7 +167,7 @@ const de: typeof en = {
 	app: "App-Fenster",
 	install: "Als App installieren",
 	provider: "Desktop-App",
-	settings: "Pi Apps",
+	settings: "Desktop-Apps",
 
 	what: "Was",
 	whatToInstall: "Was zur App wird",
@@ -311,7 +311,7 @@ const de: typeof en = {
 	goneTitle: "Das gibt es hier nicht mehr",
 	goneText: "Es wurde gelöscht, verschoben oder ist nicht mehr mit dir geteilt.",
 	goneRemove: "Du kannst diese App im Menü ihres Fensters entfernen.",
-	goneRemovePhone: "Du kannst diese App in deinem Pi entfernen: „Deine Einstellungen“, „Pi Apps“.",
+	goneRemovePhone: "Du kannst diese App in deinem Pi entfernen: „Deine Einstellungen“, „Desktop-Apps“.",
 	failedTitle: "Das ließ sich nicht öffnen",
 	backTo: (name) => `Zurück zu ${name}`,
 };
@@ -327,7 +327,7 @@ export const SIGNED_OUT_TEXTS = {
 		signingIn: "Signing in…",
 		used: "This app's sign-in was used already or ran out",
 		usedText:
-			"In your Pi open Your settings, Pi Apps. Choose New sign-in for this app (on an iPhone Add again), or remove it and install it again.",
+			"In your Pi open Your settings, Desktop apps. Choose New sign-in for this app (on an iPhone Add again), or remove it and install it again.",
 		other: "This browser is signed in to your Pi already",
 		otherText: "The link is for the app's own window and stays good. Open the app by its icon.",
 		removed: "The app is removed from your Pi",
@@ -338,13 +338,13 @@ export const SIGNED_OUT_TEXTS = {
 		awayText: "This goes on by itself once it can. Are you online, and is your Pi running?",
 		signedOut: "This app is signed out",
 		signedOutText:
-			"To use it again, open your Pi in a browser: Your settings, Pi Apps, New sign-in (on an iPhone Add again). If the app isn't listed there, remove it here and install it again.",
+			"To use it again, open your Pi in a browser: Your settings, Desktop apps, New sign-in (on an iPhone Add again). If the app isn't listed there, remove it here and install it again.",
 	},
 	de: {
 		signingIn: "Anmelden…",
 		used: "Die Anmeldung dieser App wurde schon benutzt oder ist abgelaufen",
 		usedText:
-			"Öffne in deinem Pi „Deine Einstellungen“, dann „Pi Apps“. Wähle für diese App „Neu anmelden“ (auf einem iPhone „Noch einmal hinzufügen“), oder entferne sie und installiere sie neu.",
+			"Öffne in deinem Pi „Deine Einstellungen“, dann „Desktop-Apps“. Wähle für diese App „Neu anmelden“ (auf einem iPhone „Noch einmal hinzufügen“), oder entferne sie und installiere sie neu.",
 		other: "Dieser Browser ist schon in deinem Pi angemeldet",
 		otherText: "Der Link ist für das Fenster der App und bleibt gültig. Öffne die App über ihr Symbol.",
 		removed: "Die App ist aus deinem Pi entfernt",
@@ -355,7 +355,7 @@ export const SIGNED_OUT_TEXTS = {
 		awayText: "Sobald er es ist, geht es von selbst weiter. Bist du online, und läuft dein Pi?",
 		signedOut: "Diese App ist abgemeldet",
 		signedOutText:
-			"Um sie wieder zu benutzen, öffne deinen Pi im Browser: „Deine Einstellungen“, „Pi Apps“, „Neu anmelden“ (auf einem iPhone „Noch einmal hinzufügen“). Steht die App dort nicht, entferne sie hier und installiere sie neu.",
+			"Um sie wieder zu benutzen, öffne deinen Pi im Browser: „Deine Einstellungen“, „Desktop-Apps“, „Neu anmelden“ (auf einem iPhone „Noch einmal hinzufügen“). Steht die App dort nicht, entferne sie hier und installiere sie neu.",
 	},
 } as const;
 
@@ -368,7 +368,7 @@ export const PHONE_TEXTS = {
 		phoneOnly: "Open this on an iPhone or iPad",
 		phoneOnlyText: "It puts an app of your Pi on the home screen there. The link is still good.",
 		used: "This link was used already or ran out",
-		usedText: "Make a new one in your Pi: Install as app, or Your settings, Pi Apps, Add again.",
+		usedText: "Make a new one in your Pi: Install as app, or Your settings, Desktop apps, Add again.",
 		iosText: "Put it on your home screen:",
 		iosSteps: [
 			"Tap Share. It may be behind the ⋯ button.",
@@ -385,7 +385,7 @@ export const PHONE_TEXTS = {
 		phoneOnlyText: "Es bringt dort eine App deines Pi auf den Home-Bildschirm. Der Link ist noch gültig.",
 		used: "Dieser Link wurde schon benutzt oder ist abgelaufen",
 		usedText:
-			"Mach in deinem Pi einen neuen: „Als App installieren“, oder „Deine Einstellungen“, „Pi Apps“, „Noch einmal hinzufügen“.",
+			"Mach in deinem Pi einen neuen: „Als App installieren“, oder „Deine Einstellungen“, „Desktop-Apps“, „Noch einmal hinzufügen“.",
 		iosText: "So kommt sie auf den Home-Bildschirm:",
 		iosSteps: [
 			"Tippe auf „Teilen“. Vielleicht steckt es hinter der Taste ⋯.",

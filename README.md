@@ -1,8 +1,8 @@
 # Desktop apps
 
 Turns a widget, a board, a document, a session or a whole place of your Pi into an app on a Windows PC, a Mac or an
-iPhone: an icon on the desktop or the home screen, a window with that one thing in it and nothing of Pi around it, its own place in the taskbar or the Dock.
-It is still your Pi: what changes there changes in the app.
+iPhone: an icon on the desktop or the home screen, a window with that one thing in it and nothing of Pi around it, its
+own place in the taskbar or the Dock. It is still your Pi: what changes there changes in the app.
 
 <a href="https://x.com/badlogicgames/status/2138192164408500333">
 <picture>
@@ -52,13 +52,14 @@ A page with the app's icon and name opens in Safari. Tap **Share**, **Add to Hom
 yours, as Apple lets no page do them. Then open the app once within a day: that signs it in.
 
 The app has its own icon, fills the screen and is apart from Pi's own app and from your other ones. It needs no store.
-**Android phones** can't get apps yet.
+**Android is not offered yet.**
 
 ## It signs in as you
 
 An app signs in by itself at its first start, as the person who installed it, once. So don't pass the downloaded file or
 the command on: whoever opens it first is you. Unopened, a download is good for 24 hours, an app on a connected computer
-for 7 days. An iPhone's link or code works once and for an hour, the icon it leads to for a day. The Mac's command can be fetched once: if it breaks off, get a new one.
+for 7 days. The Mac's command can be fetched once: if it breaks off, get a new one. An iPhone's link or code works once
+and for an hour, the icon it leads to for a day.
 
 **On a computer that others use, they can be you.** An app's files lie in the user's folder there. Everyone who may use
 that computer through your Pi, or have an agent work on it, can open them, and with them your Pi as you. The sheet names
@@ -71,11 +72,11 @@ good any more.
 Every app is a sign-in of its own: you see it among your sign-ins, and ending it there ends the app alone. Someone you
 share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
 
-**Your settings → Pi Apps** lists your apps, where each is and when it was last opened. One that is signed out gets a
+**Your settings → Desktop apps** lists your apps, where each is and when it was last opened. One that is signed out gets a
 **New sign-in** there, the way it came: on the connected computer, or by a new download. On an iPhone it is **Add again**,
-and the old icon is yours to remove. An app that was killed or crashed
-within a second of its first start may have lost its sign-in: **New sign-in** helps there too. Apps themselves can't
-install apps or make new sign-ins: use your Pi in a browser.
+and the old icon is yours to remove. An app that was killed or crashed within a second of its first start may have lost
+its sign-in: **New sign-in** helps there too. Apps themselves can't install apps or make new sign-ins: use your Pi in a
+browser.
 
 ## Remove an app
 
@@ -134,4 +135,5 @@ npm run test:rules             # breaks the rules one by one and sees their test
 ```
 
 `DESKTOP_APPS_SHOTS=<folder> npm test` leaves pictures of every screen there. `scripts/real.md` installs a widget on a real
-computer, `scripts/iphone/README.md` puts one on an iPhone's simulator. `docs/design.md` says how the plugin and its launchers (`launcher/`) fit together.
+computer, `scripts/iphone/README.md` puts one on an iPhone's simulator, `test/update.test.ts` updates a Pi that has apps
+from an earlier version. `docs/design.md` says how the plugin and its launchers (`launcher/`) fit together.

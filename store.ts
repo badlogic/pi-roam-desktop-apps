@@ -71,6 +71,7 @@ const FIELDS = {
 export const StoredApp = obj(FIELDS);
 export type StoredApp = Static<typeof StoredApp>;
 
+/** A stored `system` is any text: phones came without a new version (test/store.test.ts). */
 const Apps = desktopAppsPlugin.table("apps", {
 	version: 1,
 	columns: { ...FIELDS, hash: str(), keyHash: str() },
@@ -101,7 +102,7 @@ const Secret = obj({ hash: str({ min: 1 }), madeAt: EpochMs, until: EpochMs });
 export const APPS_MAX = 100;
 
 export const AppsStore = desktopAppsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** `ofPerson`: one person's, the oldest first (index `by_person`); `all`: every one, by id (the key). */

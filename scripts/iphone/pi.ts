@@ -4,6 +4,7 @@
 //     GET /link?name=<name>&thing=<file|plan>   a new app's link       GET /device   a link that signs Safari in
 //     GET /remove?name=<name>                   Remove in the list     GET /apps     the person's list
 //     GET /away?seconds=<n>                     off for a while        GET /place    the document's address in Pi
+//     GET /silent?seconds=<n>[&but=<path part>] takes requests, answers none (but these)   GET /asked  what it was asked then
 //
 // Run from the repository: node --import @earendil-works/pi-roam/v1/testing/register scripts/iphone/pi.ts <port> <key> <cert>
 
@@ -46,7 +47,17 @@ const things: Record<string, string> = {
 const list = () => mineSignedIn(w, me, async (apps, ctx) => (await until(apps.apps, () => true, ctx)).rows);
 
 const options = { key: readFileSync(key), cert: readFileSync(cert) };
-const front = createTls(options, (from, to) => {
+/** While the Pi is silent: until when it answers nothing, and what it was asked meanwhile, with the milliseconds since. */
+let silent: { readonly over: Promise<void>; readonly since: number; readonly but: string | null } | undefined;
+const asked: string[] = [];
+const held = async (method: string | undefined, url: string | undefined) => {
+	if (silent === undefined) return;
+	asked.push(`${Date.now() - silent.since} ${method} ${url}`);
+	if (silent.but === null || !url?.includes(silent.but)) await silent.over;
+};
+
+const front = createTls(options, async (from, to) => {
+	await held(from.method, from.url);
 	const { method, url, headers } = from;
 	const on = ask({ host: "127.0.0.1", port: w.server.port, method, path: url, headers }, (answer) => {
 		to.writeHead(answer.statusCode!, answer.headers);
@@ -56,9 +67,11 @@ const front = createTls(options, (from, to) => {
 	from.pipe(on);
 });
 const upgraded = new Set<Duplex>();
-front.on("upgrade", (from, socket, head) => {
+front.on("upgrade", async (from, socket, head) => {
 	upgraded.add(socket);
 	socket.on("close", () => upgraded.delete(socket));
+	socket.on("error", () => socket.destroy());
+	await held("UPGRADE", from.url);
 	const on = connect(w.server.port, "127.0.0.1", () => {
 		const { rawHeaders } = from;
 		const lines = rawHeaders.map((each, at) => (at % 2 === 0 ? `${each}: ` : `${each}\r\n`)).join("");
@@ -109,6 +122,19 @@ createServer(async (from, to) => {
 				setTimeout(() => front.listen(Number(port)), Number(searchParams.get("seconds")) * 1000);
 				return "away";
 			}
+			case "/silent": {
+				// As one behind a network that lets nothing back: it takes every request and answers none.
+				for (const socket of upgraded) socket.destroy();
+				asked.length = 0;
+				const over = new Promise<void>((end) => setTimeout(end, Number(searchParams.get("seconds")) * 1000));
+				silent = { over, since: Date.now(), but: searchParams.get("but") };
+				void over.then(() => {
+					silent = undefined;
+				});
+				return "silent";
+			}
+			case "/asked":
+				return asked.join("\n");
 			case "/place":
 				return `https://${host}/at/w/${w.home}/t/${things.plan}`;
 			default:
