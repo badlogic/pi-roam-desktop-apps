@@ -21,13 +21,14 @@ import {
 	forbidden,
 	type PersonId,
 	type PiRoamPrincipal,
+	type SignInId,
 } from "@earendil-works/pi-roam/v1";
 import { type HttpResponse, hashToken, newToken, People, Things } from "@earendil-works/pi-roam/v1/server";
 import { SIGN_IN_PREFIX, SignInFlow, type SignInProvider, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { APP_ID } from "./app-file.ts";
 import { windowPath } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { AppId } from "./own.ts";
+import { type AppId, isPhone } from "./own.ts";
 import { removedPage, SIGN_IN_STYLES, signInPage } from "./sign-in-page.ts";
 import { AppsStore, type StoredApp } from "./store.ts";
 import { mayRead, targetOf } from "./targets.ts";
@@ -35,10 +36,11 @@ import { mayRead, targetOf } from "./targets.ts";
 /** The provider's name, and so its routes' prefix. */
 export const DESKTOP_APP = "desktop-app";
 
-const DAY_MS = 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
 
-/** How long a link lasts: on a connected computer it lies where the sign-in itself will, a download is easily passed on. */
-export const LINK_MS = { connected: 7 * DAY_MS, download: DAY_MS } as const;
+/** How long a link lasts: on a connected computer it lies where the sign-in itself will, a download is easily passed on, a QR code is seen by whoever stands by. */
+export const LINK_MS = { connected: 7 * DAY_MS, download: DAY_MS, phone: HOUR_MS } as const;
 
 /** A new secret, a link's or a command's key's, and what the store keeps of it. */
 export function newLink(lasts: keyof typeof LINK_MS) {
@@ -132,14 +134,20 @@ export async function signInApp(app: StoredApp, ctx: Ctx): Promise<string | unde
 	const identity = { provider: DESKTOP_APP, subject: app.app } as const;
 	await flow.identify({ ...identity, person }, ctx);
 	const done = await flow.complete(
-		{ ...identity, name: named.name, makes: "none", label: `${app.name} (desktop app)`, kind: "browser" },
+		{
+			...identity,
+			name: named.name,
+			makes: "none",
+			label: `${app.name} (${isPhone(app.system) ? "phone app" : "desktop app"})`,
+			kind: "browser",
+		},
 		ctx,
 	);
 	if (done.kind !== "signed-in") return undefined;
 	const { signIn, token } = done.issued;
 	// Asked now that it is there: Remove and End sign-ins end the sign-ins they find, and this one may have come right after.
 	const still = await (await ctx.get(AppsStore, {})).one({ app: app.app }, ctx);
-	if (still === null || still.gone || !(await hasSignInFrom(person, app.linkMadeAt, ctx))) {
+	if (still === null || still.gone || !(await hasSignInFrom(person, app.linkMadeAt, ctx, signIn))) {
 		await signIns.revoke({ person, signIn }, ctx);
 		return undefined;
 	}
@@ -169,9 +177,11 @@ async function* signInsOf(person: PersonId, ctx: Ctx) {
 	} while (after !== undefined);
 }
 
-/** Whether `person` has a sign-in that was made by the time `at` and never ended. */
-export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx): Promise<boolean> {
-	for await (const { createdAt } of signInsOf(person, ctx)) if (createdAt <= at) return true;
+/** Whether `person` has a sign-in, other than `made`, that was made by the time `at` and never ended. */
+export async function hasSignInFrom(person: PersonId, at: EpochMs, ctx: Ctx, made?: SignInId): Promise<boolean> {
+	// `made` is left out by name: a link can be made and opened within one millisecond.
+	for await (const { createdAt, signIn } of signInsOf(person, ctx))
+		if (createdAt <= at && signIn !== made) return true;
 	return false;
 }
 

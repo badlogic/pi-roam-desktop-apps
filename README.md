@@ -1,8 +1,8 @@
 # Desktop apps
 
-Turns a widget, a board, a document, a session or a whole place of your Pi into an app on a Windows PC or a Mac: an icon
-on the desktop, a window with that one thing in it and nothing of Pi around it, its own place in the taskbar or the Dock.
-It is still your Pi: what changes there changes in the app.
+Turns a widget, a board, a document, a session or a whole place of your Pi into an app on a Windows PC, a Mac or an
+iPhone: an icon on the desktop or the home screen, a window with that one thing in it and nothing of Pi around it, its
+own place in the taskbar or the Dock. It is still your Pi: what changes there changes in the app.
 
 <a href="https://x.com/badlogicgames/status/2138192164408500333">
 <picture>
@@ -34,6 +34,7 @@ pi-roam plugin install https://github.com/badlogic/pi-roam-desktop-apps
      there. When others can use the computer too, it asks first: see below.
    - **Another computer:** for Windows you download one file and open it on the PC; for a Mac you copy one command into
      its Terminal.
+   - **An iPhone or iPad:** see below.
 
 On Windows the app is on the desktop and in the Start menu under **Pi Apps**, on a Mac in **Applications** in your home
 folder under **Pi Apps**. Neither needs an administrator.
@@ -41,11 +42,24 @@ folder under **Pi Apps**. Neither needs an administrator.
 **Windows may warn of the download**, because it isn't signed: *Windows protected your PC*. Press **More info**, then
 **Run anyway**. An app put on a connected computer brings no such question.
 
+### On an iPhone or iPad
+
+- **With the phone in your hand:** open your Pi there, **Install as app**, **Home screen**. From Pi's own app on the home
+  screen this leads to Safari, as only a browser can add an app.
+- **From a computer:** choose the iPhone. Scan the code it shows with the phone's camera; you need not be signed in there.
+
+A page with the app's icon and name opens in Safari. Tap **Share**, **Add to Home Screen**, **Add**: the last taps are
+yours, as Apple lets no page do them. Then open the app once within a day: that signs it in.
+
+The app has its own icon, fills the screen and is apart from Pi's own app and from your other ones. It needs no store.
+**Android is not offered yet.**
+
 ## It signs in as you
 
 An app signs in by itself at its first start, as the person who installed it, once. So don't pass the downloaded file or
 the command on: whoever opens it first is you. Unopened, a download is good for 24 hours, an app on a connected computer
-for 7 days. The Mac's command can be fetched once: if it breaks off, get a new one.
+for 7 days. The Mac's command can be fetched once: if it breaks off, get a new one. An iPhone's link or code works once
+and for an hour, the icon it leads to for a day.
 
 **On a computer that others use, they can be you.** An app's files lie in the user's folder there. Everyone who may use
 that computer through your Pi, or have an agent work on it, can open them, and with them your Pi as you. The sheet names
@@ -59,9 +73,10 @@ Every app is a sign-in of its own: you see it among your sign-ins, and ending it
 share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
 
 **Your settings → Desktop apps** lists your apps, where each is and when it was last opened. One that is signed out gets a
-**New sign-in** there, the way it came: on the connected computer, or by a new download. An app that was killed or crashed
-within a second of its first start may have lost its sign-in: **New sign-in** helps there too. Apps themselves can't
-install apps or make new sign-ins: use your Pi in a browser.
+**New sign-in** there, the way it came: on the connected computer, or by a new download. On an iPhone it is **Add again**,
+and the old icon is yours to remove. An app that was killed or crashed within a second of its first start may have lost
+its sign-in: **New sign-in** helps there too. Apps themselves can't install apps or make new sign-ins: use your Pi in a
+browser.
 
 ## Remove an app
 
@@ -71,6 +86,8 @@ your Pi.
 - **Windows:** Settings, Installed apps. Or **Remove this app...** in the menu of the app's window (a press on its icon
   at the top left).
 - **Mac:** drag it from Applications, Pi Apps to the Trash. Or **Remove This App...** in the app's menu.
+- **iPhone:** in your Pi first, then hold its icon, **Delete Bookmark**, **Delete**. The phone tells your Pi
+  nothing, so the icon's removal alone leaves the app in the list.
 - **In your Pi:** your list of apps, **Remove**. It signs out at once. From a connected computer it is taken off too; on
   any other its icon stays until you remove it there.
 
@@ -93,6 +110,7 @@ Saving needs a Pi whose widgets have `pi.download`. Pi Roam 1.12.0 does not have
 - **A host name for other computers.** An app opens the Pi at its own address (**Global settings → Public address**). A Pi
   reached only through Radius has none that an app can use; then apps can be installed on the Pi's own computer alone, and
   the sheet says so.
+- For an iPhone the same host name, over `https`, reachable from the phone. Tried with iOS 26.5.
 - Windows 10 or 11 with the WebView2 runtime (Windows 11 has it), or macOS 14 or newer.
 - For a connected computer the right to use it (**Use**) where the thing is.
 
@@ -102,6 +120,7 @@ Saving needs a Pi whose widgets have `pi.download`. Pi Roam 1.12.0 does not have
 - What was deleted, moved elsewhere or is no longer shared with you says so in its window. The app of a deleted thing is
   signed out within the hour and stays in the list until you remove it.
 - An app shows one thing where it was when you installed it. After you moved it to another place, install it again.
+- On an iPhone a file a widget saves opens in the phone's own view, with Share there.
 - Agents can't install, remove or see apps.
 - You can have 100 apps. One you downloaded and never opened in time can't be renewed: remove it and install it again.
 - The plugin changes nothing in Pi itself. Nothing is downloaded from anywhere but your Pi.
@@ -116,4 +135,5 @@ npm run test:rules             # breaks the rules one by one and sees their test
 ```
 
 `DESKTOP_APPS_SHOTS=<folder> npm test` leaves pictures of every screen there. `scripts/real.md` installs a widget on a real
-computer. `docs/design.md` says how the plugin and its launchers (`launcher/`) fit together.
+computer, `scripts/iphone/README.md` puts one on an iPhone's simulator, `test/update.test.ts` updates a Pi that has apps
+from an earlier version. `docs/design.md` says how the plugin and its launchers (`launcher/`) fit together.

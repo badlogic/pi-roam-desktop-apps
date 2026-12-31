@@ -4,6 +4,9 @@
 import { ICON_MAX, ICON_SIZES } from "./icon-sizes.ts";
 import type { AppSystem } from "./own.ts";
 
+/** What an icon is drawn for. */
+export type IconFor = AppSystem | "phone";
+
 /** A kind's symbol as its icon has it: the shapes, and the box they are drawn in. */
 export type Drawing = { readonly shapes: readonly string[]; readonly box: readonly [number, number, number, number] };
 
@@ -35,8 +38,11 @@ export function letterOf(name: string): string {
 	return (first?.segment ?? "?").toLocaleUpperCase();
 }
 
-/** Draws `look` on `canvas`, as large as it is. A Mac's icons stand in a margin, Windows' fill their square. */
-export function drawIcon(canvas: HTMLCanvasElement, look: Look, system: AppSystem): void {
+/**
+ * Draws `look` on `canvas`, as large as it is. A Mac's icons stand in a margin, Windows' fill their square. A phone cuts
+ * its own shape out of a whole square, on Android down to a circle of four fifths: the sign stays inside that.
+ */
+export function drawIcon(canvas: HTMLCanvasElement, look: Look, system: IconFor): void {
 	const size = canvas.width;
 	const pen = canvas.getContext("2d")!;
 	pen.clearRect(0, 0, size, size);
@@ -45,12 +51,16 @@ export function drawIcon(canvas: HTMLCanvasElement, look: Look, system: AppSyste
 	const side = size - 2 * margin;
 	pen.save();
 	pen.beginPath();
-	pen.roundRect(margin, margin, side, side, side * 0.22);
+	pen.roundRect(margin, margin, side, side, system === "phone" ? 0 : side * 0.22);
 	pen.clip();
 	pen.fillStyle = colourOf(look.colour);
 	pen.fillRect(margin, margin, side, side);
 	pen.fillStyle = colourOf("white");
 	pen.translate(margin, margin);
+	if (system === "phone" && look.kind !== "picture") {
+		pen.translate(side * 0.1, side * 0.1);
+		pen.scale(0.8, 0.8);
+	}
 	if (look.kind === "picture") drawPicture(pen, look.picture, side);
 	else if (look.kind === "symbol") drawSymbol(pen, look.symbol, side);
 	else if (look.kind === "letter") drawText(pen, look.letter, side, 0.6);
@@ -88,7 +98,7 @@ function drawText(pen: CanvasRenderingContext2D, text: string, side: number, sha
 }
 
 /** The icon's pictures as the server takes them: PNGs, one per size, small enough to be sent together. */
-export async function iconPictures(look: Look, system: AppSystem): Promise<Uint8Array[]> {
+export async function iconPictures(look: Look, system: IconFor): Promise<Uint8Array[]> {
 	// Fewer shades until it fits: only a picture full of noise needs any of it.
 	for (let bits = 0; ; bits++) {
 		const pictures = await Promise.all(ICON_SIZES.map((size) => pictureAt(size, look, system, bits)));
@@ -96,7 +106,7 @@ export async function iconPictures(look: Look, system: AppSystem): Promise<Uint8
 	}
 }
 
-async function pictureAt(size: number, look: Look, system: AppSystem, bits: number): Promise<Uint8Array> {
+async function pictureAt(size: number, look: Look, system: IconFor, bits: number): Promise<Uint8Array> {
 	const canvas = document.createElement("canvas");
 	canvas.width = size;
 	canvas.height = size;

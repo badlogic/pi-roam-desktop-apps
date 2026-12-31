@@ -41,6 +41,8 @@ import styles from "./install.module.css";
 import { messages } from "./messages.ts";
 import { type Asks, OthersAsk } from "./others-ask.tsx";
 import { type AppId, type AppSystem, type HandedApp, MyDesktopApps } from "./own.ts";
+import { PhoneIcon } from "./phone-icon.tsx";
+import { isIphone } from "./this-phone.ts";
 import { type HeldApps, useComputers } from "./use-computers.ts";
 import { appTargetOf } from "./window-home.ts";
 
@@ -196,7 +198,7 @@ const HERE = { from: "here" } as const;
 /** Where an app goes: a connected computer, or a download for a system. */
 type Where =
 	| { readonly kind: "computer"; readonly machine: MachineId; readonly name: string; readonly system: AppSystem }
-	| { readonly kind: "download"; readonly system: AppSystem };
+	| { readonly kind: "download"; readonly system: AppSystem | "phone" };
 
 function Form({
 	apps,
@@ -342,6 +344,10 @@ function Form({
 
 const SYSTEMS = { windows: "Windows", macos: "macOS" } as const;
 
+/** What a computer that isn't connected, or a phone, gets. */
+const LINES = { windows: "windowsLine", macos: "macLine", phone: "phoneCodeLine" } as const;
+const NAMES = { windows: "windowsPc", macos: "mac", phone: "phone" } as const;
+
 /** The computers to choose from: the connected ones, then any other. */
 function Places({
 	apps,
@@ -370,8 +376,27 @@ function Places({
 			if (result.kind === "done") setOthers(result.value.others);
 		});
 	}, [overlap, reach]);
+	const isHere = isIphone();
 	return (
 		<>
+			{!isHere ? null : (
+				<section className={styles.places}>
+					<RowHeading>{t("thisPhone")}</RowHeading>
+					{others === false ? <RowNote>{t("othersCant")}</RowNote> : null}
+					<RowList>
+						<ChoiceRow
+							Icon={PhoneIcon}
+							data={{ "data-desktop-apps-here": "" }}
+							description={
+								going?.kind === "download" && going.system === "phone" ? t("preparing") : t("thisIphoneLine")
+							}
+							disabled={disabled || others !== true}
+							name={t("homeScreen")}
+							onChoose={() => go({ kind: "download", system: "phone" })}
+						/>
+					</RowList>
+				</section>
+			)}
 			<section className={styles.places} data-desktop-apps-computers={isLooking ? "looking" : "ready"}>
 				<RowHeading>{t("connected")}</RowHeading>
 				{computers.length === 0 ? <RowNote>{t(isLooking ? "looking" : "noComputers")}</RowNote> : null}
@@ -403,20 +428,18 @@ function Places({
 			</section>
 			<section className={styles.places}>
 				<RowHeading>{t("otherComputer")}</RowHeading>
-				{others === false ? <RowNote>{t("othersCant")}</RowNote> : null}
+				{others === false && !isHere ? <RowNote>{t("othersCant")}</RowNote> : null}
 				<RowList>
-					{(["windows", "macos"] as const).map((system) => (
+					{(!isHere ? (["windows", "macos", "phone"] as const) : (["windows", "macos"] as const)).map((system) => (
 						<ChoiceRow
-							Icon={ComputerIcon}
+							Icon={system === "phone" ? PhoneIcon : ComputerIcon}
 							data={{ "data-desktop-apps-download": system }}
 							description={
-								going?.kind === "download" && going.system === system
-									? t("preparing")
-									: t(system === "windows" ? "windowsLine" : "macLine")
+								going?.kind === "download" && going.system === system ? t("preparing") : t(LINES[system])
 							}
 							disabled={disabled || others !== true}
 							key={system}
-							name={t(system === "windows" ? "windowsPc" : "mac")}
+							name={t(NAMES[system])}
 							onChoose={() => go({ kind: "download", system })}
 						/>
 					))}

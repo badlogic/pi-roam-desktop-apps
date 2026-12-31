@@ -38,6 +38,14 @@ const AskedApp = str<AppId>({ min: 10, max: 32, pattern: "^[a-z0-9]+$" });
 export const AppSystem = oneOf("windows", "macos");
 export type AppSystem = Static<typeof AppSystem>;
 
+/** The phones: "phone" until one opened its link, which says what it is. */
+export const PhoneSystem = oneOf("phone", "ios");
+export type PhoneSystem = Static<typeof PhoneSystem>;
+
+/** Whether an app on `system` is a phone's. */
+export const isPhone = (system: AppSystem | PhoneSystem): system is PhoneSystem =>
+	system !== "windows" && system !== "macos";
+
 /** What becomes an app: what it shows, its name, and its icon's PNGs in the order of `ICON_SIZES`. */
 const NEW_APP = {
 	workspace: WorkspaceId,
@@ -51,14 +59,14 @@ const NEW_APP = {
  * An app as its person's list shows it. `state`: being installed now; installed on a connected computer; installed there
  * for all we know (the connection ended meanwhile); or handed out as a download. `opensUntil`: until when its first start
  * signs it in, 0 once that was used. `lastUsedAt`: when its sign-in was last used, `null` while it has none. `gone`: what
- * it showed was deleted.
+ * it showed was deleted. A phone's app is a download too.
  */
 export const AppRow = obj({
 	app: AppId,
 	name: str(),
 	workspace: WorkspaceId,
 	thing: union([ThingId, nul()]),
-	system: AppSystem,
+	system: union([AppSystem, PhoneSystem]),
 	/** The connected computer it is on, by name; `null` for a download. */
 	computer: union([str(), nul()]),
 	/** Whether that computer is still connected to the Pi. */
@@ -93,8 +101,12 @@ const Installed = obj({ kind: lit("installed"), app: AppId, computer: str() });
 const WindowsFile = obj({ kind: lit("windows"), app: AppId, url: str() });
 const MacCommand = obj({ kind: lit("macos"), app: AppId, command: str() });
 
-/** How an app reaches a computer that isn't connected: a file to download, or a command to type. */
-export const HandedOut = union([WindowsFile, MacCommand]);
+/** `url` puts it on the phone that opens it, once. */
+const PhoneLink = obj({ kind: lit("phone"), app: AppId, url: str() });
+export type PhoneLink = Static<typeof PhoneLink>;
+
+/** How an app reaches a computer that isn't connected, or a phone: a file to download, a command to type, a link. */
+export const HandedOut = union([WindowsFile, MacCommand, PhoneLink]);
 export type HandedOut = Static<typeof HandedOut>;
 
 /**
@@ -105,6 +117,7 @@ export const Handed = union([
 	Installed,
 	WindowsFile,
 	MacCommand,
+	PhoneLink,
 	obj({ kind: lit("asks"), computer: str(), users: Users }),
 ]);
 export type Handed = Static<typeof Handed>;
@@ -126,7 +139,8 @@ export type HandedApp = Exclude<Handed, { readonly kind: "asks" }>;
  *   gone.
  */
 export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
-	version: 1,
+	// 2: phones, in the list and in what a download hands over.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -138,7 +152,7 @@ export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
 		),
 		reach: method(obj({}), obj({ others: bool() })),
 		install: method(obj({ ...NEW_APP, machine: MachineId, knowing: opt(Key) }), Handed),
-		download: method(obj({ ...NEW_APP, system: AppSystem }), HandedOut),
+		download: method(obj({ ...NEW_APP, system: union([AppSystem, lit("phone")]) }), HandedOut),
 		renew: method(obj({ app: AskedApp, knowing: opt(Key) }), Handed),
 		remove: method(obj({ app: AskedApp }), obj({ icon: oneOf("gone", "there"), why: opt(MessageSchema) })),
 	},
@@ -147,3 +161,6 @@ export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
 /** The routes a download is fetched at: below them the app's id, or its id and secret. */
 export const WINDOWS_PATH = desktopAppsPlugin.route("windows");
 export const MAC_PATH = desktopAppsPlugin.route("mac");
+
+/** The page that puts an app on a phone, and below it what that page and the app ask. */
+export const PHONE_PATH = desktopAppsPlugin.route("phone");

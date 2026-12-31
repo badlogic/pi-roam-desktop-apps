@@ -41,14 +41,15 @@ export const COMPUTERS = join(ROOT, "test/computers-plugin");
 export const HOST = "pi.example.test";
 
 /**
- * The plugin's own files in a folder of their own, with stand-in launchers (`real`: those of the repository): the
+ * The plugin's own files in a folder of their own, with stand-in launchers (`real`: those of the repository; `root`: another
+ * version's folder): the
  * repository can't be a test server's plugin, as Pi Roam's built-in plugins under its `node_modules` would lie inside.
  */
-export async function pluginCopy(real = false): Promise<string> {
+export async function pluginCopy(real = false, root = ROOT): Promise<string> {
 	const copy = await mkdtemp(join(tmpdir(), "desktop-apps-plugin-"));
-	for (const name of await readdir(ROOT))
+	for (const name of await readdir(root))
 		if (/\.(ts|tsx|css|json|md)$/.test(name) && name !== "package-lock.json")
-			await cp(join(ROOT, name), join(copy, name));
+			await cp(join(root, name), join(copy, name));
 	if (real) {
 		await cp(join(ROOT, "launcher"), join(copy, "launcher"), { recursive: true });
 		return copy;

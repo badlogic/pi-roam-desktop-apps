@@ -1,7 +1,7 @@
 # Desktop apps: the design
 
 A widget, board, document, session or any other thing or place of a Pi, installed as an app of its own: an icon on the
-desktop, a window without Pi around it, its own taskbar or Dock entry. This page is what the parts agree on. A change to
+desktop or an iPhone's home screen, a window without Pi around it, its own taskbar or Dock entry. This page is what the parts agree on. A change to
 "The contract" is made here first, then in every part.
 
 ## The parts
@@ -201,6 +201,34 @@ and Remove stay.
 Through a relay (Radius) such a sign-in does not count: the address is the Pi's own host name, and
 without one only this device's own computer can be installed to (the sheet says why).
 
+## Phones
+
+An app on an iPhone or iPad is what Safari makes of a page with a web app manifest: no store, no file, no launcher. No page
+can add one or open the dialog for it, so the person's taps are part of the way.
+
+1. The sheet (`download` with `phone`) makes the app and answers `<origin>/x/badlogic.desktop-apps/phone#<app>.<key>`: a QR code on
+   a computer, a press on the phone. The key is good for an hour and once; it is in the fragment, which no browser sends.
+2. The page takes the key out of the address and posts it to `/phone/data`, on an iPhone alone: elsewhere the key stays good. The answer
+   is the name, the icons and a **start**: a new secret that signs in, once, within a day. The key signs in nobody.
+3. The page puts a manifest together, with the start in its `start_url` (`<window's address>#start=<app>.<start>`) and the icons as
+   `data:` addresses. So no server ever sends a start in a manifest, and no address with a secret is fetched for an icon.
+4. The app opens that address at every start. A script in the head of the window's page (`START_SCRIPT`), before anything else runs,
+   takes the start out of the address. Without a sign-in it goes on to the sign-in page with it, else it is dropped.
+
+- **Its own storage.** iOS gives each icon a browser of its own. So an app has a sign-in of its own, as on a computer, and Safari's
+  or Pi's own is not touched. All rules of "Signing in" hold; the start is a link like any other.
+- **From Pi's own app** on the home screen the link goes to Safari by `x-safari-https:`, which opens without a question. The share
+  sheet of a home screen app has no Add to Home Screen.
+- **The id** in the manifest is the app's own, so two apps, or an app and Pi, are never taken for one.
+- **Removing.** The phone tells nobody. The list says how the icon is removed by hand; Remove in the Pi signs the app out.
+- **Away.** The page is kept on the phone, so an app starts without the Pi. It then says that the Pi can't be reached, asks once a
+  second, and goes on by itself.
+- **No white screen.** iOS shows nothing of a home screen app until the manifest its page names has come, and it asks for that as the
+  link is read. A Pi that takes the request and never answers (a phone outside its VPN) left the app white, our notice below it.
+  So the script puts `manifest-src 'none'` in the head before the link. The app was made from a manifest of its own and needs none.
+- **Zoom.** iOS zooms in on a small field and stays there. In an app `maximum-scale=1` stops that.
+- **Android** is not offered: at the Pi's own address Chrome opens Pi's installed app for every page of it.
+
 ## Files on the person's computer
 
 A widget works with local files through the web's own means; the launcher gives it no file access of its own, and nothing is
@@ -229,6 +257,8 @@ app's sign-in ended on the Pi.
 | The system | Settings, Installed apps: every app is listed with its name, icon and "Pi Apps" as publisher | drag it to the Trash from `~/Applications/Pi Apps` |
 | The app itself | "Remove this app..." in the system menu | "Remove This App..." in the app's menu |
 | The Pi | Your apps, Remove (a connected computer: the files go too) | the same |
+
+An iPhone: "Phones".
 
 - **From the Pi** the app's link and sign-in end first, before anything is asked of a computer and also while an install of it
   hangs. Then a connected computer is asked to uninstall it. The list says how to remove an app where the Pi doesn't reach.

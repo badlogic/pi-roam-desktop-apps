@@ -1,12 +1,14 @@
 // What became of an install or a new sign-in, in words: on a computer already, a file that downloads, or a command to
 // type; what the system will warn of, and that a file or a command signs in as its person.
 
-import { Button, CodeSnippet, CopyButton, Heading } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, CodeSnippet, CopyButton, Heading } from "@earendil-works/elanor-react";
 import { DownloadIcon, RowNote, TaskAltIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { QrCode } from "@earendil-works/pi-roam/v1/web/things";
 import { useEffect, useRef } from "react";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
-import type { AppSystem, HandedApp } from "./own.ts";
+import type { AppSystem, HandedApp, PhoneSystem } from "./own.ts";
+import { addressHere, isIphone } from "./this-phone.ts";
 
 /** What was handed over (see the file's head); `again` asks for a download or a command once more. */
 export function HandedOver({
@@ -16,7 +18,7 @@ export function HandedOver({
 	pending,
 }: {
 	readonly handed: HandedApp;
-	readonly system: AppSystem;
+	readonly system: AppSystem | PhoneSystem;
 	readonly again: () => void;
 	readonly pending: boolean;
 }) {
@@ -27,10 +29,18 @@ export function HandedOver({
 	useEffect(() => {
 		if (url !== undefined) save(url);
 	}, [url]);
+	const link = handed.kind === "phone" ? handed : undefined;
+	const isHere = isIphone();
+	const here = link !== undefined && isHere ? addressHere(link.url) : undefined;
+	useEffect(() => {
+		// The press that asked for it is still what opens it.
+		if (here !== undefined) location.assign(here);
+	}, [here]);
 	const title = {
 		installed: () => t("installedOn", handed.kind === "installed" ? handed.computer : ""),
 		windows: () => t("downloaded"),
 		macos: () => t("macCommand"),
+		phone: () => t(isHere ? "phoneHere" : "phoneScan"),
 	}[handed.kind]();
 	return (
 		<section className={styles.handed} data-desktop-apps-handed={handed.kind}>
@@ -85,6 +95,41 @@ export function HandedOver({
 					</Button>
 				</>
 			) : null}
+			{link === undefined ? null : (
+				<>
+					{isHere ? (
+						<RowNote>{t("phoneHereLine")}</RowNote>
+					) : (
+						<div className={styles.code} data-desktop-apps-code="">
+							<QrCode label={t("phoneCode")} text={link.url} />
+						</div>
+					)}
+					{here === undefined ? null : (
+						<ButtonLink className={styles.again} data-desktop-apps-open="" hierarchy="secondary" href={here}>
+							{t("phoneOpen")}
+						</ButtonLink>
+					)}
+					<CopyButton
+						className={styles.again}
+						copiedLabel={t("copied")}
+						data-desktop-apps-copy=""
+						hierarchy="secondary"
+						value={link.url}
+					>
+						{t("copyLink")}
+					</CopyButton>
+					<RowNote>{t("phoneLine")}</RowNote>
+					<Button
+						className={styles.again}
+						data-desktop-apps-again=""
+						hierarchy="secondary"
+						onClick={again}
+						pending={pending}
+					>
+						{t("newLink")}
+					</Button>
+				</>
+			)}
 		</section>
 	);
 }

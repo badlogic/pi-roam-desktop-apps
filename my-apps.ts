@@ -45,8 +45,10 @@ import {
 	type AppSystem,
 	type Handed,
 	type HandedOut,
+	isPhone,
 	MAC_PATH,
 	MyDesktopApps,
+	PHONE_PATH,
 	type Users,
 	WINDOWS_PATH,
 } from "./own.ts";
@@ -204,7 +206,7 @@ class MyApps {
 		});
 	}
 
-	async download(asked: NewApp, system: AppSystem, ctx: Ctx): Promise<HandedOut> {
+	async download(asked: NewApp, system: AppSystem | "phone", ctx: Ctx): Promise<HandedOut> {
 		const { target, name, pictures } = await this.#checked(asked, ctx);
 		const row = this.#row(newAppId(), target, name, system, this.#originFor(undefined, ctx));
 		await this.#add(row, pictures, ctx);
@@ -223,10 +225,11 @@ class MyApps {
 			if (row.bare) throw refused("the app was never opened in time", messages.message("neverOpened"));
 			if (!(await mayRead(this.#things, this.#person, targetOf(row), ctx))) throw noTarget();
 			// A computer that isn't connected any more gets the same app as a download: it takes its own place there.
-			if (row.machine === "") return this.#handedOut(row, ctx);
+			const { system } = row;
+			if (row.machine === "" || isPhone(system)) return this.#handedOut(row, ctx);
 			const machine = row.machine as MachineId;
 			const at = await this.#reach(row.workspace, machine, REACH_MS, ctx);
-			const asks = await this.#asks(row.workspace, machine, at, row.system, knowing, ctx);
+			const asks = await this.#asks(row.workspace, machine, at, system, knowing, ctx);
 			if (asks !== undefined) return asks;
 			// Where the Pi answers now: its address may have changed since the app was installed.
 			const origin = this.#originFor(at, ctx);
@@ -252,7 +255,8 @@ class MyApps {
 		const row = await this.#store.remove({ app, person: this.#person }, ctx);
 		if (row === null) throw noSuchApp();
 		await this.#flow.revokeIdentity({ provider: DESKTOP_APP, subject: app }, BACKGROUND_CONTEXT);
-		if (row.machine === "") return { icon: "there" };
+		const { system } = row;
+		if (row.machine === "" || isPhone(system)) return { icon: "there" };
 		try {
 			// An install of it under way would put it back.
 			const soon = withAbortSignal(AbortSignal.timeout(REACH_MS), BACKGROUND_CONTEXT);
@@ -260,7 +264,7 @@ class MyApps {
 			if (under !== undefined) await awaitWithContext(under, soon).catch(() => undefined);
 			return await this.#alone(app, async () => {
 				const { host } = await this.#reach(row.workspace, row.machine as MachineId, REACH_MS, BACKGROUND_CONTEXT);
-				await uninstallOn(host, row.system, await uninstaller(row.system), app, BACKGROUND_CONTEXT);
+				await uninstallOn(host, system, await uninstaller(system), app, BACKGROUND_CONTEXT);
 				return { icon: "gone" as const };
 			});
 		} catch (error) {
@@ -320,13 +324,24 @@ class MyApps {
 		pictures: IconPictures,
 		secret: string,
 	): Promise<void> {
-		await installOn(host, row.system, await installer(row, origin, pictures, secret), secret, BACKGROUND_CONTEXT);
+		await installOn(
+			host,
+			row.system as AppSystem,
+			await installer(row, origin, pictures, secret),
+			secret,
+			BACKGROUND_CONTEXT,
+		);
 	}
 
 	/** Hands app `row` out: a file or a command that installs it on the computer it is opened on. */
 	async #handedOut(row: StoredApp, ctx: Ctx): Promise<HandedOut> {
 		const { app } = row;
 		const origin = this.#originFor(undefined, ctx);
+		if (isPhone(row.system)) {
+			const { secret, link: key } = newLink("phone");
+			if (!(await this.#store.hand({ app, at: key.madeAt, origin, key }, ctx))) throw noSuchApp();
+			return { kind: "phone", app, url: `${origin}${PHONE_PATH}#${app}.${secret}` };
+		}
 		if (row.system === "windows") {
 			// Read now, so a plugin without it says so here and not in a browser's download.
 			await windowsLauncher();
@@ -358,7 +373,13 @@ class MyApps {
 		}
 	}
 
-	#row(app: AppId, { workspace, thing }: AppTarget, name: string, system: AppSystem, origin: string): StoredApp {
+	#row(
+		app: AppId,
+		{ workspace, thing }: AppTarget,
+		name: string,
+		system: StoredApp["system"],
+		origin: string,
+	): StoredApp {
 		return {
 			...{ app, person: this.#person, name, workspace, thing: thing ?? "", system, origin },
 			...{ machine: "", computer: "", state: "download", fetched: false, opened: false, gone: false, bare: false },

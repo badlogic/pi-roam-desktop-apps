@@ -12,6 +12,7 @@ import {
 	type FacetHost,
 	inArray,
 	int,
+	lit,
 	method,
 	NO_TIME,
 	nul,
@@ -42,7 +43,7 @@ const FIELDS = {
 	workspace: WorkspaceId,
 	/** The thing it shows, `""` for the place itself. */
 	thing: str(),
-	system: str<"windows" | "macos">(),
+	system: str<"windows" | "macos" | "phone" | "ios">(),
 	/** The address's origin it opens. */
 	origin: str(),
 	/** The connected computer it was put on, `""` for a download and for one no longer connected. */
@@ -70,6 +71,7 @@ const FIELDS = {
 export const StoredApp = obj(FIELDS);
 export type StoredApp = Static<typeof StoredApp>;
 
+/** A stored `system` is any text: phones came without a new version (test/store.test.ts). */
 const Apps = desktopAppsPlugin.table("apps", {
 	version: 1,
 	columns: { ...FIELDS, hash: str(), keyHash: str() },
@@ -100,7 +102,7 @@ const Secret = obj({ hash: str({ min: 1 }), madeAt: EpochMs, until: EpochMs });
 export const APPS_MAX = 100;
 
 export const AppsStore = desktopAppsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** `ofPerson`: one person's, the oldest first (index `by_person`); `all`: every one, by id (the key). */
@@ -117,8 +119,13 @@ export const AppsStore = desktopAppsPlugin.local("store", {
 		note: method(obj({ app: AppId, state: AppState })),
 		/** The app whose command `secret` fetches now; the key stays. */
 		keyed: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
+		/** The app whose link's secret is `secret` now; the link stays. */
+		linked: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
 		/** `link`, with app `app` fetched: with `secret` only while that is its key, which is used up by it. */
-		fetched: method(obj({ app: AppId, secret: opt(str()), link: Secret, origin: str() }), bool()),
+		fetched: method(
+			obj({ app: AppId, secret: opt(str()), link: Secret, origin: opt(str()), system: opt(lit("ios")) }),
+			bool(),
+		),
 		/** The app `secret` signs in now, the link used up by its first match, also one that ran out. */
 		redeem: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
 		/** Deletes person `person`'s app `app` with everything of it; the row it was, `null` when they have none such. */
@@ -207,13 +214,27 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(apps, { app });
 					return row !== undefined && isKeyed(row, secret) ? shown(row) : null;
 				}, ctx),
-			fetched: ({ app, secret, link, origin }, ctx) =>
+			linked: ({ app, secret }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(apps, { app });
+					const isLinked = row !== undefined && isGood(secret, row.hash) && epochNow() < row.linkUntil;
+					return isLinked ? shown(row) : null;
+				}, ctx),
+			fetched: ({ app, secret, link, origin, system }, ctx) =>
 				// Looked at again as it is used up: two fetches at once get one file.
 				self.tx(async (tx) => {
 					const row = await tx.get(apps, { app });
 					if (row === undefined || row.gone) return false;
 					if (secret !== undefined && !isKeyed(row, secret)) return false;
-					tx.update(apps, { app }, { ...linked(link), origin, fetched: true, keyHash: "", keyUntil: NO_TIME });
+					tx.update(
+						apps,
+						{ app },
+						{
+							...{ ...linked(link), fetched: true, keyHash: "", keyUntil: NO_TIME },
+							...(origin !== undefined && { origin }),
+							...(system && { system }),
+						},
+					);
 					return true;
 				}, ctx),
 			redeem: ({ app, secret }, ctx) =>

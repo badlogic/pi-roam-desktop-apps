@@ -144,3 +144,9 @@
 	padding-block: var(--semantic-dimension-space-padding-small);
 	list-style: none;
 }
+
+/* A QR code needs room around it, and no more width than a camera does. */
+.code {
+	inline-size: min(100%, 14rem);
+	margin-inline-start: var(--semantic-dimension-space-padding-small);
+}

@@ -21,7 +21,7 @@ import { HandedOver } from "./handed.tsx";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
 import { type Asks, OthersAsk } from "./others-ask.tsx";
-import { type AppRow, type HandedApp, MyDesktopApps } from "./own.ts";
+import { type AppRow, type HandedApp, isPhone, MyDesktopApps } from "./own.ts";
 import type { HeldApps } from "./use-computers.ts";
 
 /** The section's name: its segment in the address. */
@@ -75,10 +75,20 @@ function Apps({ apps }: { readonly apps: HeldApps }) {
 	);
 }
 
-const SYSTEMS = ["windows", "macos"] as const;
+const SYSTEMS = ["windows", "macos", "phone", "ios"] as const;
+
+/** What a computer or phone runs, as its row says it. */
+const NAMED = {
+	...{ windows: "Windows", macos: "macOS", phone: undefined, ios: "iPhone" },
+} as const;
 
 /** How an app is removed on its computer, where the Pi doesn't reach. */
-const HOW = { windows: "howWindows", macos: "howMac" } as const;
+const HOW = {
+	windows: "howWindows",
+	macos: "howMac",
+	phone: "howPhone",
+	ios: "howIphone",
+} as const;
 
 /** How an app stands, and whether a new sign-in helps it. */
 function standOf(row: AppRow, now: number) {
@@ -86,7 +96,8 @@ function standOf(row: AppRow, now: number) {
 	if (row.state === "installing") return { state: "stateInstalling", isOut: false } as const;
 	if (row.state === "unsure") return { state: "stateUnsure", isOut: true } as const;
 	if (row.lastUsedAt !== null) return { state: "stateIn", isOut: false } as const;
-	if (row.state === "download" && !row.fetched) return { state: "stateFetch", isOut: true } as const;
+	if (row.state === "download" && !row.fetched)
+		return { state: isPhone(row.system) ? "stateScan" : "stateFetch", isOut: true } as const;
 	if (row.opensUntil > now) return { state: "stateWaiting", isOut: false } as const;
 	if (!row.opened) return { state: "stateLate", isOut: row.renewable } as const;
 	return { state: "stateOut", isOut: true } as const;
@@ -112,7 +123,7 @@ function App({
 	const stands = state === "stateIn" ? t(state, row.lastUsedAt ?? 0) : t(state);
 	const where =
 		computer === null
-			? `${t("download")}, ${row.system === "windows" ? "Windows" : "macOS"}`
+			? [t(isPhone(row.system) ? "phone" : "download"), NAMED[row.system]].filter(Boolean).join(", ")
 			: t("onComputer", computer);
 	const renew = async (knowing?: string) => {
 		const known = knowing === undefined ? {} : { knowing };
@@ -162,7 +173,7 @@ function App({
 							onClick={() => void renew()}
 							pending={action.pending}
 						>
-							{t("newSignIn")}
+							{t(isPhone(row.system) ? "addAgain" : "newSignIn")}
 						</Button>
 					) : null}
 					<ErrorLine text={action.error} />
