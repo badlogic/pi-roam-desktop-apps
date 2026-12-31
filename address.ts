@@ -20,19 +20,6 @@ export function hostOrigin({ admitted, hosts, hosted }: PiAddresses): string | u
 	return page?.protocol === "https:" && hosts.has(page.host) ? page.origin : hosted;
 }
 
-/**
- * The Pi's other host names, as origins: where Chrome on Android takes an app for one beside Pi's own. Only names a
- * certificate can be for; whether one really leads here is asked of it before anything is brought there.
- */
-export function otherOrigins(hosts: ReadonlySet<string>, here: string | undefined): string[] {
-	const own = here === undefined ? undefined : new URL(here).host;
-	const named = [...hosts].filter((host) => host !== own && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/.test(host));
-	return named.slice(0, OTHERS_MAX).map((host) => `https://${host}`);
-}
-
-/** How many other host names a phone asks. */
-const OTHERS_MAX = 4;
-
 /** The origin of an app on a computer; `ownPort`: the Pi's port, when the computer is the one it runs on. */
 export function appOrigin(addresses: PiAddresses, ownPort: number | undefined): string {
 	const host = hostOrigin(addresses);

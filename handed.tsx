@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
 import type { AppSystem, HandedApp, PhoneSystem } from "./own.ts";
-import { addressHere, phoneHere } from "./this-phone.ts";
+import { addressHere, isIphone } from "./this-phone.ts";
 
 /** What was handed over (see the file's head); `again` asks for a download or a command once more. */
 export function HandedOver({
@@ -30,8 +30,8 @@ export function HandedOver({
 		if (url !== undefined) save(url);
 	}, [url]);
 	const link = handed.kind === "phone" ? handed : undefined;
-	const isHere = phoneHere() !== undefined;
-	const here = link !== undefined && isHere ? addressHere(link.url, link.second) : undefined;
+	const isHere = isIphone();
+	const here = link !== undefined && isHere ? addressHere(link.url) : undefined;
 	useEffect(() => {
 		// The press that asked for it is still what opens it.
 		if (here !== undefined) location.assign(here);
@@ -98,7 +98,7 @@ export function HandedOver({
 			{link === undefined ? null : (
 				<>
 					{isHere ? (
-						<RowNote>{t(here === undefined ? "phoneNoWay" : "phoneHereLine")}</RowNote>
+						<RowNote>{t("phoneHereLine")}</RowNote>
 					) : (
 						<div className={styles.code} data-desktop-apps-code="">
 							<QrCode label={t("phoneCode")} text={link.url} />

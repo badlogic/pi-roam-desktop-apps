@@ -75,11 +75,11 @@ function Apps({ apps }: { readonly apps: HeldApps }) {
 	);
 }
 
-const SYSTEMS = ["windows", "macos", "ios", "android"] as const;
+const SYSTEMS = ["windows", "macos", "phone", "ios"] as const;
 
 /** What a computer or phone runs, as its row says it. */
 const NAMED = {
-	...{ windows: "Windows", macos: "macOS", phone: undefined, ios: "iPhone", android: "Android" },
+	...{ windows: "Windows", macos: "macOS", phone: undefined, ios: "iPhone" },
 } as const;
 
 /** How an app is removed on its computer, where the Pi doesn't reach. */
@@ -88,7 +88,6 @@ const HOW = {
 	macos: "howMac",
 	phone: "howPhone",
 	ios: "howIphone",
-	android: "howAndroid",
 } as const;
 
 /** How an app stands, and whether a new sign-in helps it. */
@@ -96,7 +95,6 @@ function standOf(row: AppRow, now: number) {
 	if (row.gone) return { state: "stateGone", isOut: false } as const;
 	if (row.state === "installing") return { state: "stateInstalling", isOut: false } as const;
 	if (row.state === "unsure") return { state: "stateUnsure", isOut: true } as const;
-	if (row.state === "shared") return { state: "stateShared", isOut: false } as const;
 	if (row.lastUsedAt !== null) return { state: "stateIn", isOut: false } as const;
 	if (row.state === "download" && !row.fetched)
 		return { state: isPhone(row.system) ? "stateScan" : "stateFetch", isOut: true } as const;
@@ -137,12 +135,7 @@ function App({
 	const remove = async (ctx: Parameters<HeldApps["plain"]["remove"]>[1]) => {
 		const { icon, why } = await apps.plain.remove({ app }, ctx);
 		if (icon === "gone") say(t("removed", name));
-		else
-			say(
-				why === undefined
-					? t(row.state === "shared" ? "removedShared" : "removedIcon", name, t(HOW[row.system]))
-					: t("removedWhy", name, text(why)),
-			);
+		else say(why === undefined ? t("removedIcon", name, t(HOW[row.system])) : t("removedWhy", name, text(why)));
 	};
 	return (
 		<>
@@ -153,9 +146,7 @@ function App({
 						data={{ "data-desktop-apps-ask": app }}
 						onConfirm={remove}
 						text={
-							row.connected && computer !== null
-								? t("removeOn", computer)
-								: t(row.state === "shared" ? "removeShared" : "removeThere", t(HOW[row.system]))
+							row.connected && computer !== null ? t("removeOn", computer) : t("removeThere", t(HOW[row.system]))
 						}
 						title={t("removeAsk", name)}
 						trigger={

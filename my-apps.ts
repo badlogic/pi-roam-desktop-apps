@@ -30,7 +30,7 @@ import {
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { SignInFlow, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { appOrigin, hostOrigin, otherOrigins } from "./address.ts";
+import { appOrigin, hostOrigin } from "./address.ts";
 import { newAppId } from "./app-file.ts";
 import { cleanName } from "./app-name.ts";
 import { ComputerUsersOf } from "./computer-users.ts";
@@ -340,9 +340,7 @@ class MyApps {
 		if (isPhone(row.system)) {
 			const { secret, link: key } = newLink("phone");
 			if (!(await this.#store.hand({ app, at: key.madeAt, origin, key }, ctx))) throw noSuchApp();
-			const [second] = otherOrigins(this.#router.value.hosts, origin);
-			const path = `${PHONE_PATH}#${app}.${secret}`;
-			return { kind: "phone", app, url: `${origin}${path}`, ...(second && { second: `${second}${path}` }) };
+			return { kind: "phone", app, url: `${origin}${PHONE_PATH}#${app}.${secret}` };
 		}
 		if (row.system === "windows") {
 			// Read now, so a plugin without it says so here and not in a browser's download.

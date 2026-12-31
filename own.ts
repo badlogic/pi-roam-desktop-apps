@@ -39,7 +39,7 @@ export const AppSystem = oneOf("windows", "macos");
 export type AppSystem = Static<typeof AppSystem>;
 
 /** The phones: "phone" until one opened its link, which says what it is. */
-export const PhoneSystem = oneOf("phone", "ios", "android");
+export const PhoneSystem = oneOf("phone", "ios");
 export type PhoneSystem = Static<typeof PhoneSystem>;
 
 /** Whether an app on `system` is a phone's. */
@@ -59,7 +59,7 @@ const NEW_APP = {
  * An app as its person's list shows it. `state`: being installed now; installed on a connected computer; installed there
  * for all we know (the connection ended meanwhile); or handed out as a download. `opensUntil`: until when its first start
  * signs it in, 0 once that was used. `lastUsedAt`: when its sign-in was last used, `null` while it has none. `gone`: what
- * it showed was deleted. A phone's app is a download too, or `shared`: opened there with the sign-in its browser has.
+ * it showed was deleted. A phone's app is a download too.
  */
 export const AppRow = obj({
 	app: AppId,
@@ -71,7 +71,7 @@ export const AppRow = obj({
 	computer: union([str(), nul()]),
 	/** Whether that computer is still connected to the Pi. */
 	connected: bool(),
-	state: oneOf("installing", "installed", "unsure", "download", "shared"),
+	state: oneOf("installing", "installed", "unsure", "download"),
 	fetched: bool(),
 	opensUntil: EpochMs,
 	/** Whether it ever signed in. */
@@ -101,8 +101,8 @@ const Installed = obj({ kind: lit("installed"), app: AppId, computer: str() });
 const WindowsFile = obj({ kind: lit("windows"), app: AppId, url: str() });
 const MacCommand = obj({ kind: lit("macos"), app: AppId, command: str() });
 
-/** `url` puts it on the phone that opens it, once; `second` is the same at another host name of this Pi. */
-const PhoneLink = obj({ kind: lit("phone"), app: AppId, url: str(), second: opt(str()) });
+/** `url` puts it on the phone that opens it, once. */
+const PhoneLink = obj({ kind: lit("phone"), app: AppId, url: str() });
 export type PhoneLink = Static<typeof PhoneLink>;
 
 /** How an app reaches a computer that isn't connected, or a phone: a file to download, a command to type, a link. */

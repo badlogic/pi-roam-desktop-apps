@@ -42,7 +42,7 @@ import { messages } from "./messages.ts";
 import { type Asks, OthersAsk } from "./others-ask.tsx";
 import { type AppId, type AppSystem, type HandedApp, MyDesktopApps } from "./own.ts";
 import { PhoneIcon } from "./phone-icon.tsx";
-import { phoneHere } from "./this-phone.ts";
+import { isIphone } from "./this-phone.ts";
 import { type HeldApps, useComputers } from "./use-computers.ts";
 import { appTargetOf } from "./window-home.ts";
 
@@ -376,21 +376,19 @@ function Places({
 			if (result.kind === "done") setOthers(result.value.others);
 		});
 	}, [overlap, reach]);
-	const here = phoneHere();
+	const isHere = isIphone();
 	return (
 		<>
-			{here === undefined ? null : (
+			{!isHere ? null : (
 				<section className={styles.places}>
 					<RowHeading>{t("thisPhone")}</RowHeading>
 					{others === false ? <RowNote>{t("othersCant")}</RowNote> : null}
 					<RowList>
 						<ChoiceRow
 							Icon={PhoneIcon}
-							data={{ "data-desktop-apps-here": here }}
+							data={{ "data-desktop-apps-here": "" }}
 							description={
-								going?.kind === "download" && going.system === "phone"
-									? t("preparing")
-									: t(here === "ios" ? "thisIphoneLine" : "thisAndroidLine")
+								going?.kind === "download" && going.system === "phone" ? t("preparing") : t("thisIphoneLine")
 							}
 							disabled={disabled || others !== true}
 							name={t("homeScreen")}
@@ -430,23 +428,21 @@ function Places({
 			</section>
 			<section className={styles.places}>
 				<RowHeading>{t("otherComputer")}</RowHeading>
-				{others === false && here === undefined ? <RowNote>{t("othersCant")}</RowNote> : null}
+				{others === false && !isHere ? <RowNote>{t("othersCant")}</RowNote> : null}
 				<RowList>
-					{(here === undefined ? (["windows", "macos", "phone"] as const) : (["windows", "macos"] as const)).map(
-						(system) => (
-							<ChoiceRow
-								Icon={system === "phone" ? PhoneIcon : ComputerIcon}
-								data={{ "data-desktop-apps-download": system }}
-								description={
-									going?.kind === "download" && going.system === system ? t("preparing") : t(LINES[system])
-								}
-								disabled={disabled || others !== true}
-								key={system}
-								name={t(NAMES[system])}
-								onChoose={() => go({ kind: "download", system })}
-							/>
-						),
-					)}
+					{(!isHere ? (["windows", "macos", "phone"] as const) : (["windows", "macos"] as const)).map((system) => (
+						<ChoiceRow
+							Icon={system === "phone" ? PhoneIcon : ComputerIcon}
+							data={{ "data-desktop-apps-download": system }}
+							description={
+								going?.kind === "download" && going.system === system ? t("preparing") : t(LINES[system])
+							}
+							disabled={disabled || others !== true}
+							key={system}
+							name={t(NAMES[system])}
+							onChoose={() => go({ kind: "download", system })}
+						/>
+					))}
 				</RowList>
 			</section>
 		</>

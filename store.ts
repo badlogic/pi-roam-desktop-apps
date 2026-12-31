@@ -12,6 +12,7 @@ import {
 	type FacetHost,
 	inArray,
 	int,
+	lit,
 	method,
 	NO_TIME,
 	nul,
@@ -27,12 +28,12 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { hashToken, matchesHash } from "@earendil-works/pi-roam/v1/server";
+import { matchesHash } from "@earendil-works/pi-roam/v1/server";
 import { AppId } from "./own.ts";
 import { desktopAppsPlugin } from "./plugin.ts";
 
 /** How an app came to be where it is (`AppRow.state`). */
-const AppState = oneOf("installing", "installed", "unsure", "download", "shared");
+const AppState = oneOf("installing", "installed", "unsure", "download");
 export type AppState = Static<typeof AppState>;
 
 const FIELDS = {
@@ -42,7 +43,7 @@ const FIELDS = {
 	workspace: WorkspaceId,
 	/** The thing it shows, `""` for the place itself. */
 	thing: str(),
-	system: str<"windows" | "macos" | "phone" | "ios" | "android">(),
+	system: str<"windows" | "macos" | "phone" | "ios">(),
 	/** The address's origin it opens. */
 	origin: str(),
 	/** The connected computer it was put on, `""` for a download and for one no longer connected. */
@@ -119,13 +120,9 @@ export const AppsStore = desktopAppsPlugin.local("store", {
 		keyed: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
 		/** The app whose link's secret is `secret` now; the link stays. */
 		linked: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
-		/** What only a holder of app `app`'s link can say of `nonce` (`phone.ts`); `null` without a link. */
-		proof: method(obj({ app: AppId, nonce: str() }), union([str(), nul()])),
-		/** Notes that app `app` opened with its browser's sign-in: its own link is not needed any more. */
-		shared: method(obj({ app: AppId })),
 		/** `link`, with app `app` fetched: with `secret` only while that is its key, which is used up by it. */
 		fetched: method(
-			obj({ app: AppId, secret: opt(str()), link: Secret, origin: str(), system: opt(oneOf("ios", "android")) }),
+			obj({ app: AppId, secret: opt(str()), link: Secret, origin: str(), system: opt(lit("ios")) }),
 			bool(),
 		),
 		/** The app `secret` signs in now, the link used up by its first match, also one that ran out. */
@@ -222,15 +219,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const isLinked = row !== undefined && isGood(secret, row.hash) && epochNow() < row.linkUntil;
 					return isLinked ? shown(row) : null;
 				}, ctx),
-			proof: ({ app, nonce }, ctx) =>
-				self.tx(async (tx) => {
-					const row = await tx.get(apps, { app });
-					return row === undefined || row.hash === "" ? null : hashToken(`${nonce}.${row.hash}`);
-				}, ctx),
-			shared: async ({ app }, ctx) => {
-				await change(app, { ...linked(undefined), state: "shared", opened: true }, ctx);
-				return null;
-			},
 			fetched: ({ app, secret, link, origin, system }, ctx) =>
 				// Looked at again as it is used up: two fetches at once get one file.
 				self.tx(async (tx) => {

@@ -196,7 +196,7 @@ async function callersSignIn(ctx: Ctx) {
 }
 
 /** The app the request is signed in as, and its person. */
-export async function signedInApp(ctx: Ctx): Promise<{ readonly app: AppId; readonly person: PersonId } | undefined> {
+async function signedInApp(ctx: Ctx): Promise<{ readonly app: AppId; readonly person: PersonId } | undefined> {
 	const own = await callersSignIn(ctx);
 	return own?.provider === DESKTOP_APP ? { app: own.subject as AppId, person: own.person } : undefined;
 }
