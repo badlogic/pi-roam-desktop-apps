@@ -173,12 +173,14 @@ describe("an app on the home screen", () => {
 		assert.deepEqual([row.system, row.opened, row.lastUsedAt !== null], ["ios", true, true]);
 
 		await b.call("Page.addScriptToEvaluateOnNewDocument", {
-			source: `if (location.pathname.includes("sign-in/desktop-app")) document.cookie = "asked=1";`,
+			source: `if (location.pathname.includes("sign-in/desktop-app")) document.cookie = "asked=1";
+				// Before any deferred code: Pi's own page drops a fragment later.
+				document.addEventListener("readystatechange", () => { window.atFirst ??= location.hash; });`,
 		});
 		await w.page.open("/tokens.css");
 		await go(b, start);
 		await b.wait(`${TITLE} === "Plan"`);
-		assert.equal(await b.evaluate("location.hash"), "", "the start is out of the address at once");
+		assert.equal(await b.evaluate("window.atFirst"), "", "the start is out of the address at once");
 		assert.equal(await b.evaluate("document.cookie"), "", "no sign-in page on the way");
 	});
 

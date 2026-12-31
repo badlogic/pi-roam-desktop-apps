@@ -160,7 +160,13 @@ describe("a phone's link", () => {
 			apps.download({ workspace: w.home, name: "Mac", icon: ICON, system: "macos" }, ctx),
 		);
 		assert.ok(mac.kind === "macos");
-		assert.equal((await ask(/mac\/([^']+)'/.exec(mac.command)![1]!)).status, 403);
+		const macKey = /mac\/([^']+)'/.exec(mac.command)![1]!;
+		assert.equal((await ask(macKey)).status, 403);
+		assert.doesNotMatch(
+			await (await request(w, `/x/badlogic.desktop-apps/mac/${macKey}`)).text(),
+			/used already or ran out/,
+			"the Mac's command is still good",
+		);
 		assert.equal((await ask(key)).status, 200, "none of it used the key up");
 	});
 

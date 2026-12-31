@@ -534,7 +534,13 @@ const RULES = [
 		"!isPhone(app.system)",
 		"phone",
 	],
-	["a phone's answer is kept nowhere", "phone.ts", "\t\t},\n\t\theaders: NO_STORE,\n\t};", "\t\t},\n\t};", "phone"],
+	[
+		"a phone's answer is kept nowhere",
+		"phone.ts",
+		"\t\t},\n\t\theaders: NO_STORE,\n\t};",
+		'\t\t},\n\t\theaders: { "Cache-Control": "max-age=60" },\n\t};',
+		"phone",
+	],
 	["the phone's page is in no frame", "phone.ts", "\"frame-ancestors 'none'\",", "", "phone"],
 	[
 		"an app's new sign-in is not one from before",
