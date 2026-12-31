@@ -55,7 +55,7 @@ async function windowsFile(request: HttpRequest, origin: string | undefined, ctx
 	const store = await ctx.get(AppsStore, {});
 	const app = await store.one({ app: request.params.app as AppId }, ctx);
 	const isTheirs = me?.kind === "person" && app?.person === me.person;
-	if (app === null || !isTheirs || app.system !== "windows" || !(await isGood(app, ctx))) return NOT_FOUND;
+	if (app === null || !isTheirs || app.system !== "windows" || !(await isFetchable(app, ctx))) return NOT_FOUND;
 	if (origin === undefined) return { kind: "error", status: 409, message: "This Pi has no address of its own." };
 	const { secret, link } = newLink("download");
 	const files = await installer(app, origin, await iconOf(app, ctx), secret);
@@ -76,7 +76,7 @@ async function macCommand(request: HttpRequest, origin: string | undefined, ctx:
 	const key = appKey(request.params.key);
 	const store = await ctx.get(AppsStore, {});
 	const app = key === undefined ? null : await store.keyed(key, ctx);
-	if (key === undefined || app === null || !(await isGood(app, ctx))) {
+	if (key === undefined || app === null || app.system !== "macos" || !(await isFetchable(app, ctx))) {
 		return script(USED_SCRIPT);
 	}
 	if (origin === undefined) return script(NO_ADDRESS_SCRIPT);
@@ -102,7 +102,7 @@ function script(text: string): HttpResponse {
  * Whether `app` can still be fetched: its person may read what it shows, and has a sign-in from before it was handed out
  * (`sign-in.ts`).
  */
-async function isGood(app: StoredApp, ctx: Ctx): Promise<boolean> {
+export async function isFetchable(app: StoredApp, ctx: Ctx): Promise<boolean> {
 	if (app.gone || app.bare || !(await hasSignInFrom(app.person, app.handedAt, ctx))) return false;
 	return mayRead(await ctx.get(Things, {}), app.person, targetOf(app), ctx);
 }

@@ -125,6 +125,7 @@ it("a host name that changed is in all that is made from then on; one that is go
 			const token = await browserOf(w, w.me);
 			return request(w, `/x/badlogic.desktop-apps/windows/${handed.app}`, { token, host: local() });
 		}
+		assert.ok(handed.kind === "macos");
 		return request(w, new URL(/'([^']+)'/.exec(handed.command)![1]!).pathname, { host: local() });
 	};
 	const renew = () =>

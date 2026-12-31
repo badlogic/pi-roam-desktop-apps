@@ -21,7 +21,7 @@ import { HandedOver } from "./handed.tsx";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
 import { type Asks, OthersAsk } from "./others-ask.tsx";
-import { type AppRow, type HandedApp, MyDesktopApps } from "./own.ts";
+import { type AppRow, type HandedApp, isPhone, MyDesktopApps } from "./own.ts";
 import type { HeldApps } from "./use-computers.ts";
 
 /** The section's name: its segment in the address. */
@@ -75,18 +75,31 @@ function Apps({ apps }: { readonly apps: HeldApps }) {
 	);
 }
 
-const SYSTEMS = ["windows", "macos"] as const;
+const SYSTEMS = ["windows", "macos", "ios", "android"] as const;
+
+/** What a computer or phone runs, as its row says it. */
+const NAMED = {
+	...{ windows: "Windows", macos: "macOS", phone: undefined, ios: "iPhone", android: "Android" },
+} as const;
 
 /** How an app is removed on its computer, where the Pi doesn't reach. */
-const HOW = { windows: "howWindows", macos: "howMac" } as const;
+const HOW = {
+	windows: "howWindows",
+	macos: "howMac",
+	phone: "howPhone",
+	ios: "howIphone",
+	android: "howAndroid",
+} as const;
 
 /** How an app stands, and whether a new sign-in helps it. */
 function standOf(row: AppRow, now: number) {
 	if (row.gone) return { state: "stateGone", isOut: false } as const;
 	if (row.state === "installing") return { state: "stateInstalling", isOut: false } as const;
 	if (row.state === "unsure") return { state: "stateUnsure", isOut: true } as const;
+	if (row.state === "shared") return { state: "stateShared", isOut: false } as const;
 	if (row.lastUsedAt !== null) return { state: "stateIn", isOut: false } as const;
-	if (row.state === "download" && !row.fetched) return { state: "stateFetch", isOut: true } as const;
+	if (row.state === "download" && !row.fetched)
+		return { state: isPhone(row.system) ? "stateScan" : "stateFetch", isOut: true } as const;
 	if (row.opensUntil > now) return { state: "stateWaiting", isOut: false } as const;
 	if (!row.opened) return { state: "stateLate", isOut: row.renewable } as const;
 	return { state: "stateOut", isOut: true } as const;
@@ -112,7 +125,7 @@ function App({
 	const stands = state === "stateIn" ? t(state, row.lastUsedAt ?? 0) : t(state);
 	const where =
 		computer === null
-			? `${t("download")}, ${row.system === "windows" ? "Windows" : "macOS"}`
+			? [t(isPhone(row.system) ? "phone" : "download"), NAMED[row.system]].filter(Boolean).join(", ")
 			: t("onComputer", computer);
 	const renew = async (knowing?: string) => {
 		const known = knowing === undefined ? {} : { knowing };
@@ -124,7 +137,12 @@ function App({
 	const remove = async (ctx: Parameters<HeldApps["plain"]["remove"]>[1]) => {
 		const { icon, why } = await apps.plain.remove({ app }, ctx);
 		if (icon === "gone") say(t("removed", name));
-		else say(why === undefined ? t("removedIcon", name, t(HOW[row.system])) : t("removedWhy", name, text(why)));
+		else
+			say(
+				why === undefined
+					? t(row.state === "shared" ? "removedShared" : "removedIcon", name, t(HOW[row.system]))
+					: t("removedWhy", name, text(why)),
+			);
 	};
 	return (
 		<>
@@ -135,7 +153,9 @@ function App({
 						data={{ "data-desktop-apps-ask": app }}
 						onConfirm={remove}
 						text={
-							row.connected && computer !== null ? t("removeOn", computer) : t("removeThere", t(HOW[row.system]))
+							row.connected && computer !== null
+								? t("removeOn", computer)
+								: t(row.state === "shared" ? "removeShared" : "removeThere", t(HOW[row.system]))
 						}
 						title={t("removeAsk", name)}
 						trigger={
@@ -162,7 +182,7 @@ function App({
 							onClick={() => void renew()}
 							pending={action.pending}
 						>
-							{t("newSignIn")}
+							{t(isPhone(row.system) ? "addAgain" : "newSignIn")}
 						</Button>
 					) : null}
 					<ErrorLine text={action.error} />

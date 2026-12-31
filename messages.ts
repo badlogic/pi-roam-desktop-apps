@@ -16,7 +16,7 @@ const en = {
 	app: "App window",
 	install: "Install as app",
 	provider: "Desktop app",
-	settings: "Desktop apps",
+	settings: "Pi Apps",
 
 	what: "What",
 	whatToInstall: "What becomes an app",
@@ -53,11 +53,27 @@ const en = {
 	installAnyway: "Install anyway",
 	cancel: "Cancel",
 
-	otherComputer: "Another computer",
+	otherComputer: "Another computer or a phone",
 	windowsPc: "Windows PC",
 	windowsLine: "Downloads one file. Open it on the PC.",
 	mac: "Mac",
 	macLine: "Gives you one command for the Terminal.",
+	phone: "Phone",
+	phoneCodeLine: "Shows a QR code to scan with it.",
+	thisPhone: "This phone",
+	homeScreen: "Home screen",
+	thisIphoneLine: "Opens Safari. There: Share, Add to Home Screen.",
+	thisAndroidLine: "Opens the page that installs it.",
+	phoneScan: "Scan this with the phone",
+	phoneCode: "The app's link as a QR code",
+	phoneHere: "The app's page opens",
+	phoneHereLine: "It says how the app gets on the home screen.",
+	phoneNoWay:
+		"Not from here: Android counts everything at this address as part of the Pi app you are in. Copy the link and open it in Chrome.",
+	phoneOpen: "Open it",
+	copyLink: "Copy link",
+	phoneLine: "It works once, within an hour, and the app signs in as you. Don't pass it on.",
+	newLink: "New link",
 	othersCant:
 		"This Pi has no address of its own yet, so no other computer can open it. Add a host name under Public address first.",
 	noAddress:
@@ -100,6 +116,9 @@ const en = {
 	stateOut: "signed out",
 	stateLate: "never opened in time",
 	stateGone: "what it showed was deleted",
+	stateScan: "link not opened yet",
+	stateShared: "opened, signed in as its browser is",
+	addAgain: "Add again",
 	newSignIn: "New sign-in",
 	newSignInOf: (name: string) => `New sign-in for ${name}`,
 	remove: "Remove",
@@ -110,6 +129,12 @@ const en = {
 		`It signs out at once. Its icon stays on its computer until you remove it there. ${how}`,
 	howWindows: "On Windows: Settings, Installed apps, or the menu of the app's window.",
 	howMac: "On a Mac: drag it from Applications, Pi Apps to the Trash, or use the app's menu.",
+	howPhone: "On the phone: hold its icon and remove it.",
+	howIphone: "On an iPhone: hold its icon, Remove App, Delete from Home Screen.",
+	howAndroid: "On Android: hold its icon, App info, Uninstall.",
+	removeShared: (how: string) =>
+		`It opens nothing any more. Its browser stays signed in to your Pi, as you signed in there. ${how}`,
+	removedShared: (name: string, how: string) => `${name} is removed. ${how}`,
 	removed: (name: string) => `${name} is removed.`,
 	removedIcon: (name: string, how: string) =>
 		`${name} is signed out. If its icon is still on the computer, remove it there. ${how}`,
@@ -149,7 +174,7 @@ const de: typeof en = {
 	app: "App-Fenster",
 	install: "Als App installieren",
 	provider: "Desktop-App",
-	settings: "Desktop-Apps",
+	settings: "Pi Apps",
 
 	what: "Was",
 	whatToInstall: "Was zur App wird",
@@ -186,11 +211,27 @@ const de: typeof en = {
 	installAnyway: "Trotzdem installieren",
 	cancel: "Abbrechen",
 
-	otherComputer: "Ein anderer Computer",
+	otherComputer: "Ein anderer Computer oder ein Handy",
 	windowsPc: "Windows-PC",
 	windowsLine: "Lädt eine Datei herunter. Öffne sie auf dem PC.",
 	mac: "Mac",
 	macLine: "Gibt dir einen Befehl für das Terminal.",
+	phone: "Handy",
+	phoneCodeLine: "Zeigt einen QR-Code, den du damit scannst.",
+	thisPhone: "Dieses Handy",
+	homeScreen: "Startbildschirm",
+	thisIphoneLine: "Öffnet Safari. Dort: Teilen, Zum Home-Bildschirm.",
+	thisAndroidLine: "Öffnet die Seite, die sie installiert.",
+	phoneScan: "Scanne das mit dem Handy",
+	phoneCode: "Der Link der App als QR-Code",
+	phoneHere: "Die Seite der App geht auf",
+	phoneHereLine: "Sie sagt, wie die App auf den Startbildschirm kommt.",
+	phoneNoWay:
+		"Von hier aus geht es nicht: Android zählt alles an dieser Adresse zur Pi-App, in der du bist. Kopiere den Link und öffne ihn in Chrome.",
+	phoneOpen: "Öffnen",
+	copyLink: "Link kopieren",
+	phoneLine: "Er geht einmal, innerhalb einer Stunde, und die App meldet sich als du an. Gib ihn nicht weiter.",
+	newLink: "Neuer Link",
 	othersCant:
 		"Dieser Pi hat noch keine eigene Adresse, also kann ihn kein anderer Computer öffnen. Trage zuerst unter „Öffentliche Adresse“ einen Hostnamen ein.",
 	noAddress:
@@ -235,6 +276,9 @@ const de: typeof en = {
 	stateOut: "abgemeldet",
 	stateLate: "nie rechtzeitig geöffnet",
 	stateGone: "was sie zeigte, wurde gelöscht",
+	stateScan: "Link noch nicht geöffnet",
+	stateShared: "geöffnet, angemeldet wie ihr Browser",
+	addAgain: "Noch einmal hinzufügen",
 	newSignIn: "Neu anmelden",
 	newSignInOf: (name) => `${name} neu anmelden`,
 	remove: "Entfernen",
@@ -245,6 +289,12 @@ const de: typeof en = {
 		`Die App wird sofort abgemeldet. Ihr Symbol bleibt auf ihrem Computer, bis du sie dort entfernst. ${how}`,
 	howWindows: "Unter Windows: Einstellungen, Installierte Apps, oder das Menü des App-Fensters.",
 	howMac: "Auf einem Mac: Zieh sie aus Programme, Pi Apps in den Papierkorb, oder nimm das Menü der App.",
+	howPhone: "Auf dem Handy: Halte ihr Symbol gedrückt und entferne es.",
+	howIphone: "Auf einem iPhone: Halte ihr Symbol gedrückt, App entfernen, Vom Home-Bildschirm löschen.",
+	howAndroid: "Unter Android: Halte ihr Symbol gedrückt, App-Info, Deinstallieren.",
+	removeShared: (how) =>
+		`Sie öffnet nichts mehr. Ihr Browser bleibt in deinem Pi angemeldet, denn dort hast du dich selbst angemeldet. ${how}`,
+	removedShared: (name, how) => `${name} ist entfernt. ${how}`,
 	removed: (name) => `${name} ist entfernt.`,
 	removedIcon: (name, how) =>
 		`${name} ist abgemeldet. Ist das Symbol noch auf dem Computer, entferne die App dort. ${how}`,
@@ -291,7 +341,7 @@ export const SIGNED_OUT_TEXTS = {
 		signingIn: "Signing in…",
 		used: "This app's sign-in was used already or ran out",
 		usedText:
-			"In your Pi open Your settings, Desktop apps. Choose New sign-in for this app, or remove it and install it again.",
+			"In your Pi open Your settings, Pi Apps. Choose New sign-in for this app, or remove it and install it again.",
 		other: "This browser is signed in to your Pi already",
 		otherText: "The link is for the app's own window and stays good. Open the app by its icon.",
 		removed: "The app is removed from your Pi",
@@ -300,13 +350,13 @@ export const SIGNED_OUT_TEXTS = {
 		tryAgain: "Try again",
 		signedOut: "This app is signed out",
 		signedOutText:
-			"To use it again, open your Pi in a browser: Your settings, Desktop apps, New sign-in. If the app isn't listed there, remove it here and install it again.",
+			"To use it again, open your Pi in a browser: Your settings, Pi Apps, New sign-in. If the app isn't listed there, remove it here and install it again.",
 	},
 	de: {
 		signingIn: "Anmelden…",
 		used: "Die Anmeldung dieser App wurde schon benutzt oder ist abgelaufen",
 		usedText:
-			"Öffne in deinem Pi „Deine Einstellungen“, dann „Desktop-Apps“. Wähle für diese App „Neu anmelden“, oder entferne sie und installiere sie neu.",
+			"Öffne in deinem Pi „Deine Einstellungen“, dann „Pi Apps“. Wähle für diese App „Neu anmelden“, oder entferne sie und installiere sie neu.",
 		other: "Dieser Browser ist schon in deinem Pi angemeldet",
 		otherText: "Der Link ist für das Fenster der App und bleibt gültig. Öffne die App über ihr Symbol.",
 		removed: "Die App ist aus deinem Pi entfernt",
@@ -315,6 +365,92 @@ export const SIGNED_OUT_TEXTS = {
 		tryAgain: "Noch einmal versuchen",
 		signedOut: "Diese App ist abgemeldet",
 		signedOutText:
-			"Um sie wieder zu benutzen, öffne deinen Pi im Browser: „Deine Einstellungen“, „Desktop-Apps“, „Neu anmelden“. Steht die App dort nicht, entferne sie hier und installiere sie neu.",
+			"Um sie wieder zu benutzen, öffne deinen Pi im Browser: „Deine Einstellungen“, „Pi Apps“, „Neu anmelden“. Steht die App dort nicht, entferne sie hier und installiere sie neu.",
+	},
+} as const;
+
+/** The texts of the two pages a phone sees before the window (`phone-page.ts`), signed in as nobody too. */
+export const PHONE_TEXTS = {
+	en: {
+		preparing: "Getting it ready…",
+		failed: "Your Pi didn't answer",
+		tryAgain: "Try again",
+		install: "Install",
+		phoneOnly: "Open this on a phone",
+		phoneOnlyText: "It puts an app of your Pi on a phone's home screen. The link is still good.",
+		used: "This link was used already or ran out",
+		usedText: "Make a new one in your Pi: Install as app, or Your settings, Pi Apps, Add again.",
+		noAddress: "This Pi has no address of its own",
+		noAddressText: "Add a host name under Public address in it, then try again.",
+		iosText: "Put it on your home screen:",
+		iosSteps: [
+			"Tap Share. It may be behind the ⋯ button.",
+			"Tap Add to Home Screen. It may be behind View More.",
+			"Leave Open as Web App on and tap Add.",
+		],
+		iosNote: "Then open it there within a day: the first start signs it in as you.",
+		androidText: "One press puts it on your home screen.",
+		looking: "Asking Chrome…",
+		added: "It is on its way to your home screen",
+		addedText: "Open it there. You can close this page.",
+		inAppText: "Put it on your home screen:",
+		inAppSteps: ["Tap ⋮ at the top right.", "Tap Add to Home screen.", "Tap Install, twice."],
+		takenText:
+			"Chrome doesn't offer to install it. Most likely Pi itself is installed as an app: Chrome counts everything at this address as part of it.",
+		takenSteps: [
+			"Best: give your Pi a second host name (Global settings, Public address). Apps are then installed from there.",
+			"Or remove Pi's own app from this phone, reload this page, install this one, and add Pi again after it.",
+		],
+		takenNote: "In another browser than Chrome, look for Add to Home screen or Install in its menu.",
+		removedHere: "This app was removed",
+		removedHereText: "Hold its icon, App info, Uninstall.",
+		otherPerson: "Someone else is signed in here",
+		otherPersonText: "This app is another person's. Sign in to your Pi in this browser as them, or remove the app.",
+		signedOutPhone: "Sign in to your Pi in this browser, or add the app again: Your settings, Pi Apps, Add again.",
+	},
+	de: {
+		preparing: "Wird vorbereitet…",
+		failed: "Dein Pi antwortet nicht",
+		tryAgain: "Noch einmal versuchen",
+		install: "Installieren",
+		phoneOnly: "Öffne das auf einem Handy",
+		phoneOnlyText: "Es bringt eine App deines Pi auf den Startbildschirm eines Handys. Der Link ist noch gültig.",
+		used: "Dieser Link wurde schon benutzt oder ist abgelaufen",
+		usedText:
+			"Mach in deinem Pi einen neuen: „Als App installieren“, oder „Deine Einstellungen“, „Pi Apps“, „Noch einmal hinzufügen“.",
+		noAddress: "Dieser Pi hat keine eigene Adresse",
+		noAddressText: "Trage in ihm unter „Öffentliche Adresse“ einen Hostnamen ein und versuche es noch einmal.",
+		iosText: "So kommt sie auf den Home-Bildschirm:",
+		iosSteps: [
+			"Tippe auf „Teilen“. Vielleicht steckt es hinter der Taste ⋯.",
+			"Tippe auf „Zum Home-Bildschirm“. Vielleicht steckt es hinter „Mehr anzeigen“.",
+			"Lass „Als Web-App öffnen“ an und tippe auf „Hinzufügen“.",
+		],
+		iosNote: "Öffne sie dort innerhalb eines Tages: Der erste Start meldet sie als dich an.",
+		androidText: "Ein Druck bringt sie auf den Startbildschirm.",
+		looking: "Chrome wird gefragt…",
+		added: "Sie kommt gleich auf den Startbildschirm",
+		addedText: "Öffne sie dort. Diese Seite kannst du schließen.",
+		inAppText: "So kommt sie auf den Startbildschirm:",
+		inAppSteps: [
+			"Tippe oben rechts auf ⋮.",
+			"Tippe auf „Zum Startbildschirm hinzufügen“.",
+			"Tippe zweimal auf „Installieren“.",
+		],
+		takenText:
+			"Chrome bietet das Installieren nicht an. Wahrscheinlich ist Pi selbst als App installiert: Chrome zählt alles an dieser Adresse dazu.",
+		takenSteps: [
+			"Am besten: Gib deinem Pi einen zweiten Hostnamen („Globale Einstellungen“, „Öffentliche Adresse“). Apps werden dann von dort installiert.",
+			"Oder entferne die App von Pi selbst von diesem Handy, lade diese Seite neu, installiere diese App und danach Pi wieder.",
+		],
+		takenNote:
+			"In einem anderen Browser als Chrome: Suche in seinem Menü nach „Zum Startbildschirm hinzufügen“ oder „Installieren“.",
+		removedHere: "Diese App wurde entfernt",
+		removedHereText: "Halte ihr Symbol gedrückt, App-Info, Deinstallieren.",
+		otherPerson: "Hier ist jemand anderes angemeldet",
+		otherPersonText:
+			"Diese App gehört einer anderen Person. Melde dich in diesem Browser als sie in deinem Pi an, oder entferne die App.",
+		signedOutPhone:
+			"Melde dich in diesem Browser in deinem Pi an, oder füge die App noch einmal hinzu: „Deine Einstellungen“, „Pi Apps“, „Noch einmal hinzufügen“.",
 	},
 } as const;
