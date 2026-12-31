@@ -1,0 +1,20 @@
+# The app's page is open in Safari: adds it to the home screen and opens it there. NAME is the app's
+app com.apple.mobilesafari
+wait 2
+shot page-NAME
+tap More
+wait 1
+tap Share
+wait 2
+tap View More
+wait 2
+tap Add to Home Screen
+wait 3
+shot add-NAME
+tap Add|AddButton
+wait 3
+shot home-NAME
+app com.apple.springboard
+tap NAME
+wait 9
+shot app-NAME

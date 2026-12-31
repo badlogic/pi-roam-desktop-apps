@@ -138,6 +138,18 @@ describe("a phone's link", () => {
 		assert.equal((await ask(gone.key)).status, 403);
 	});
 
+	it("counts no sign-in it makes itself as one from before it, though all in one millisecond", async (t: TestContext) => {
+		const ann = await newPerson("Ann");
+		const now = Date.now();
+		t.mock.method(Date, "now", () => now);
+		const { start } = await data((await link(ann, "Same moment")).key);
+		await w.server.host.root(
+			async (ctx) => (await ctx.get(SignIns, {})).revokeOf({ persons: [ann.person] }, ctx),
+			context,
+		);
+		assert.equal((await redeem(w, start)).status, 403);
+	});
+
 	it("is a phone's alone: refused another kind of key, and by the Mac's address", async () => {
 		const ann = await newPerson("Ann");
 		const { app, key } = await link(ann, "Mine");

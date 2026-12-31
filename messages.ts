@@ -158,6 +158,7 @@ const en = {
 	goneTitle: "This isn't here any more",
 	goneText: "It was deleted, moved, or is no longer shared with you.",
 	goneRemove: "You can remove this app in its window's menu.",
+	goneRemovePhone: "You can remove this app in your Pi: Your settings, Pi Apps.",
 	failedTitle: "This didn't open",
 	backTo: (name: string) => `Back to ${name}`,
 };
@@ -310,6 +311,7 @@ const de: typeof en = {
 	goneTitle: "Das gibt es hier nicht mehr",
 	goneText: "Es wurde gelöscht, verschoben oder ist nicht mehr mit dir geteilt.",
 	goneRemove: "Du kannst diese App im Menü ihres Fensters entfernen.",
+	goneRemovePhone: "Du kannst diese App in deinem Pi entfernen: „Deine Einstellungen“, „Pi Apps“.",
 	failedTitle: "Das ließ sich nicht öffnen",
 	backTo: (name) => `Zurück zu ${name}`,
 };
@@ -367,8 +369,6 @@ export const PHONE_TEXTS = {
 		phoneOnlyText: "It puts an app of your Pi on the home screen there. The link is still good.",
 		used: "This link was used already or ran out",
 		usedText: "Make a new one in your Pi: Install as app, or Your settings, Pi Apps, Add again.",
-		noAddress: "This Pi has no address of its own",
-		noAddressText: "Add a host name under Public address in it, then try again.",
 		iosText: "Put it on your home screen:",
 		iosSteps: [
 			"Tap Share. It may be behind the ⋯ button.",
@@ -386,8 +386,6 @@ export const PHONE_TEXTS = {
 		used: "Dieser Link wurde schon benutzt oder ist abgelaufen",
 		usedText:
 			"Mach in deinem Pi einen neuen: „Als App installieren“, oder „Deine Einstellungen“, „Pi Apps“, „Noch einmal hinzufügen“.",
-		noAddress: "Dieser Pi hat keine eigene Adresse",
-		noAddressText: "Trage in ihm unter „Öffentliche Adresse“ einen Hostnamen ein und versuche es noch einmal.",
 		iosText: "So kommt sie auf den Home-Bildschirm:",
 		iosSteps: [
 			"Tippe auf „Teilen“. Vielleicht steckt es hinter der Taste ⋯.",

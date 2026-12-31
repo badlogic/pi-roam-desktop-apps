@@ -122,7 +122,7 @@ export const AppsStore = desktopAppsPlugin.local("store", {
 		linked: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
 		/** `link`, with app `app` fetched: with `secret` only while that is its key, which is used up by it. */
 		fetched: method(
-			obj({ app: AppId, secret: opt(str()), link: Secret, origin: str(), system: opt(lit("ios")) }),
+			obj({ app: AppId, secret: opt(str()), link: Secret, origin: opt(str()), system: opt(lit("ios")) }),
 			bool(),
 		),
 		/** The app `secret` signs in now, the link used up by its first match, also one that ran out. */
@@ -229,7 +229,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						apps,
 						{ app },
 						{
-							...{ ...linked(link), origin, fetched: true, keyHash: "", keyUntil: NO_TIME },
+							...{ ...linked(link), fetched: true, keyHash: "", keyUntil: NO_TIME },
+							...(origin !== undefined && { origin }),
 							...(system && { system }),
 						},
 					);

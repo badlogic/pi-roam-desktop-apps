@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { after, afterEach, before, describe, it } from "node:test";
-import { SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
 import { ICON, listed, makeDocument, mineSignedIn, pluginCopy } from "./world.ts";
@@ -153,7 +154,7 @@ describe("an app on the home screen", () => {
 	async function added(b: Browser, name: string, thing: string): Promise<{ app: string; start: string }> {
 		const { app, path } = await linkOf(name, thing);
 		await w.page.open(path);
-		await b.wait(says("Tap Add to Home Screen."));
+		await b.wait('document.querySelector("link[rel=manifest]") !== null');
 		const start = startOf(await manifestOf(b));
 		await b.evaluate(`sessionStorage.clear(); ${SIGN_OUT}`);
 		return { app, start };
@@ -222,11 +223,31 @@ describe("an app on the home screen", () => {
 		await go(b, start);
 		await b.wait(`${TITLE} === "Plan"`);
 		await b.wait(says("Plan"));
+		assert.doesNotMatch(await b.evaluate('document.querySelector("meta[name=viewport]").content'), /maximum-scale/);
 		const [top, bottom] = await b.evaluate<[number, number]>(`(() => {
 			const { paddingTop, paddingBottom } = getComputedStyle(document.querySelector("[data-desktop-apps-window]"));
 			return [parseFloat(paddingTop), parseFloat(paddingBottom)];
 		})()`);
 		assert.deepEqual([top, bottom], [59, 34]);
+	});
+
+	it("doesn't zoom in on a field from the home screen; says how it is removed when its thing is gone", async () => {
+		const b = await opened(PHONE, { language: "de-AT" });
+		await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: "Object.defineProperty(navigator, 'standalone', { value: true });",
+		});
+		const thing = await makeDocument(w, w.home, "Plan");
+		const { start } = await added(b, "Plan", thing);
+		await go(b, start);
+		await b.wait(`${TITLE} === "Plan"`);
+		assert.match(await b.evaluate('document.querySelector("meta[name=viewport]").content'), /, maximum-scale=1$/);
+		await w.server.host.root(
+			async (ctx) => (await ctx.get(Things, {})).remove({ thing: thing as never }, ctx),
+			context,
+		);
+		await b.wait(shown("[data-desktop-apps-cover]"));
+		await b.wait(says("in deinem Pi entfernen"));
+		await shot(w, "phone-gone-german");
 	});
 });
 

@@ -62,20 +62,19 @@ const start = async () => {
 	// The link stays good: it asks for nothing here.
 	if (!isIphone) return say(t.phoneOnly, t.phoneOnlyText);
 	say(t.preparing);
-	let status, app;
+	let app;
 	try {
 		const response = await fetch(path + "/data", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ token }),
 		});
-		({ status } = response);
 		if (response.ok) app = await response.json();
-		else if (status !== 403 && status !== 409) throw new Error();
+		else if (response.status !== 403) throw new Error();
 	} catch {
 		return say(t.failed, "", { isAgain: true });
 	}
-	if (!app) return status === 409 ? say(t.noAddress, t.noAddressText) : say(t.used, t.usedText);
+	if (!app) return say(t.used, t.usedText);
 	sessionStorage.setItem("token", app.start);
 	describe(app);
 	say(app.name, t.iosText, { steps: t.iosSteps, note: t.iosNote });

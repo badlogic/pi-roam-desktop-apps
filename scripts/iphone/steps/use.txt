@@ -1,0 +1,18 @@
+# The test Pi's widget is open: types in its field, picks a file, asks for the microphone. A widget's frame shows its
+# elements to nobody, so these are places on an iPhone 17's screen
+app com.apple.webapp
+wait 2
+at 0.217,0.243
+wait 2
+try h
+try i
+wait 1
+shot keyboard
+try Done
+wait 1
+at 0.808,0.19
+wait 3
+shot microphone
+at 0.135,0.19
+wait 3
+shot file

@@ -1,0 +1,11 @@
+# Opens the app from the home screen's second page, where a new one lands
+app com.apple.springboard
+home
+wait 1
+home
+wait 1
+left
+wait 1
+tap NAME
+wait 9
+shot open-NAME

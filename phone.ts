@@ -6,8 +6,7 @@
 // start ever lies in one that a server sends.
 
 import { type Ctx, contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { Http, type HttpRequest, type HttpResponse, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
-import { hostOrigin } from "./address.ts";
+import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import { windowPath } from "./contract.ts";
 import { isFetchable } from "./downloads.ts";
 import { isPhone, PHONE_PATH } from "./own.ts";
@@ -20,14 +19,6 @@ import { targetOf } from "./targets.ts";
 /** Serves the phones' pages and what they ask, on `host`. */
 export function servePhone(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, desktopAppsPlugin.id("phone"), (self) => {
-		const router = self.registry(Http);
-		const addresses = self.registry(PublicAddresses);
-		const originOf = (request: HttpRequest) =>
-			hostOrigin({
-				admitted: request.origin,
-				hosts: router.value.hosts,
-				hosted: addresses.value.find((address) => address.kind === "host")?.origin,
-			});
 		self.contribute(Http, {
 			routes: {
 				[`GET ${PHONE_PATH}`]: {
@@ -47,7 +38,7 @@ export function servePhone(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				[`POST ${PHONE_PATH}/data`]: {
 					public: true,
-					handler: (request, ctx) => data(request, originOf(request), ctx),
+					handler: data,
 				},
 			},
 		});
@@ -78,7 +69,7 @@ function page(body: string, nonce: string): HttpResponse {
  * What a phone puts on its home screen, for whoever has the app's key, which is used up by it, or the start that key
  * brought: that one still signs in after it.
  */
-async function data(request: HttpRequest, origin: string | undefined, ctx: Ctx): Promise<HttpResponse> {
+async function data(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 	const body = (await request.json(4096)) as { readonly token?: unknown } | null;
 	const key = appKey(body?.token);
 	if (key === undefined) return REFUSED;
@@ -88,10 +79,9 @@ async function data(request: HttpRequest, origin: string | undefined, ctx: Ctx):
 	if (app === null) {
 		app = await store.keyed(key, ctx);
 		if (app === null || !isPhone(app.system) || !(await isFetchable(app, ctx))) return REFUSED;
-		if (origin === undefined) return { kind: "json", status: 409, value: {}, headers: NO_STORE };
 		const made = newLink("download");
 		start = made.secret;
-		if (!(await store.fetched({ ...key, link: made.link, origin, system: "ios" }, ctx))) return REFUSED;
+		if (!(await store.fetched({ ...key, link: made.link, system: "ios" }, ctx))) return REFUSED;
 	}
 	if (!isPhone(app.system)) return REFUSED;
 	const pictures = await store.icon({ app: app.app }, ctx);

@@ -57,7 +57,7 @@ const IS_WINDOW = `new URLSearchParams(location.search).get("app") === ${JSON.st
  */
 export const START_SCRIPT = `(() => {
 	if (!(${IS_WINDOW})) return;
-	// An iPhone zooms in on a small field and never out again, which no app does. Two fingers still zoom.
+	// An iPhone zooms in on a small field and never out again, which no app does.
 	if (navigator.standalone) document.querySelector("meta[name=viewport]").content += ", maximum-scale=1";
 	const start = /^#start=(.+)$/.exec(location.hash)?.[1];
 	if (start) {
@@ -78,7 +78,7 @@ export const START_SCRIPT = `(() => {
 		if (isAway) shown ??= cover("desktopAppsAway");
 		setTimeout(look, 1000);
 	};
-	setTimeout(look, 4000);
+	setTimeout(look, 1500);
 })();`;
 
 /** What a signed-out window says; it is told of no sign-in, so it runs where the page has none. */

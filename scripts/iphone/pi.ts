@@ -94,6 +94,13 @@ createServer(async (from, to) => {
 					row && (await mineSignedIn(w, me, (apps, ctx) => apps.remove({ app: row.app }, ctx))),
 				);
 			}
+			case "/delete":
+				await w.server.host.root(
+					async (ctx) => (await ctx.get(Things, {})).remove({ thing: things.plan as never }, ctx),
+					context,
+					{ principal: me },
+				);
+				return "deleted";
 			case "/away": {
 				// As a Pi that is off: nothing listens, and what was open ends.
 				front.close();
