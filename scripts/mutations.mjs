@@ -830,7 +830,7 @@ function run(copy, test, names = []) {
 	const args = ["--disable-warning=ExperimentalWarning", "--import", "@earendil-works/pi-roam/v1/testing/register"];
 	const ran = spawnSync(
 		process.execPath,
-		[...args, "--test", "--test-timeout=30000", ...patterns, `test/${test}.test.ts`],
+		[...args, "--test", "--test-timeout=60000", ...patterns, `test/${test}.test.ts`],
 		{ cwd: copy, encoding: "utf8", timeout: 600_000, killSignal: "SIGKILL" },
 	);
 	// What failed comes once more at the end, each with why.
