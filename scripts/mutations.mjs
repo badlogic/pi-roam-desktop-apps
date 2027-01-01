@@ -780,6 +780,14 @@ const RULES = [
 		"if (false && !(await caches",
 		"phone-page",
 	],
+	["Pi 1.12 keeps the row in Share", "web.tsx", "if (TabMenuActions === undefined)", "if (false)", "sheet"],
+	[
+		"an old Pi app's link leads to the thing itself",
+		"old-pi-app.tsx",
+		"links.href(shown)",
+		'links.href(shown, { kind: "settings" })',
+		"phone-page",
+	],
 	[
 		"where the Pi hasn't moved this app goes first",
 		"old-pi-app.tsx",

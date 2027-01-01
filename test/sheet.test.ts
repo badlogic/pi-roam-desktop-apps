@@ -1,5 +1,5 @@
 // The Install as app sheet and the list of a person's apps, in a browser on a Pi with computers that are folders: opened
-// from the title bar, a rail row's menu and the command menu, on a desktop and a phone, light and dark, in English and
+// from a rail row's menu, a tab's and the command menu, on a desktop and a phone, light and dark, in English and
 // German. Full pages: the bar, the rail and the settings around it are what it is opened from.
 
 import assert from "node:assert/strict";
@@ -437,22 +437,47 @@ describe("a session with things in it, on a phone", () => {
 });
 
 describe("where it is asked for", () => {
-	it("nowhere on an open page; in the thing's Settings, a row, for the thing they are of", async () => {
+	const ROW = 'document.querySelector("[data-desktop-apps-install]")';
+
+	it("nowhere on an open page, nor in Share and Settings where a tab has a menu", async () => {
 		const b = await opened(DESKTOP);
 		const thing = await makeDocument(w, w.home, "Budget");
-		await w.page.open(`/at/w/${w.home}/t/${thing}`);
-		await b.wait(says("Budget"));
-		await askInstall(b);
-		await b.wait(READY);
+		await openSheet(b, `/at/w/${w.home}/t/${thing}`);
 		assert.equal(await nameOf(b), "Budget", "the command is for what the page shows");
-		assert.equal(await b.evaluate('document.querySelector("[data-title-bar] [data-desktop-apps-install]")'), null);
+		assert.equal(await b.evaluate(ROW), null);
+		// Settings draws what Share does.
 		await w.page.open(`/at/w/${w.home}/t/${thing}/settings`);
+		await b.wait(says("People with access"));
+		await b.settled("[data-things-settings]");
+		if (TabMenuActions !== undefined) {
+			await shot(w, "settings-no-row");
+			assert.equal(await b.evaluate(ROW), null);
+			return;
+		}
 		await b.wait(shown(`[data-desktop-apps-install="${thing}"]`));
 		await b.settled("[data-desktop-apps-install]");
-		await shot(w, "settings-row");
 		await b.click("[data-desktop-apps-install]");
 		await b.wait(READY);
 		assert.equal(await nameOf(b), "Budget");
+	});
+
+	it("on a phone by ☰ and Search, for a thing in a session on its own page", async () => {
+		const b = await opened(PHONE);
+		const session = await w.server.host.root(async (ctx) => {
+			const args = { workspace: w.home, name: "Errands", input: {}, by: BY };
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+		}, context);
+		const list = await makeDocument(w, session, "Shopping list");
+		await w.page.open(`/at/w/${session}/t/${list}`);
+		await b.wait(shown("[data-title-bar] button"));
+		await b.settled("[data-title-bar] button");
+		await b.click("[data-title-bar] button");
+		const pressed = (selector: string, text: string) =>
+			`(() => { const it = [...document.querySelectorAll(${JSON.stringify(selector)})].find((each) => each.checkVisibility() && each.textContent.trim() === ${JSON.stringify(text)}); it?.click(); return it !== undefined; })()`;
+		await b.wait(pressed("button", "Search"));
+		await b.wait(pressed("[role=option]", "Install as app"));
+		await b.wait(READY);
+		assert.equal(await nameOf(b), "Shopping list");
 	});
 
 	it("not in the Settings an app's own window shows", async () => {

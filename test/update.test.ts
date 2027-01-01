@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, until } from "@earendil-works/pi-roam/v1";
 import { type Browser, DESKTOP, type PagePerson } from "@earendil-works/pi-roam/v1/testing";
 import type { AppId, MyDesktopApps } from "../own.ts";
-import { type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
+import { askInstall, type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
 import {
 	ICON,
 	listed,
@@ -139,9 +139,7 @@ describe("an apply in a running Pi", () => {
 		const had = await before(w);
 		const b = w.page.browser;
 		await w.page.open(`/at/w/${w.home}/t/${had.thing}`);
-		await b.wait(shown("[data-desktop-apps-install]"));
-		await b.settled("[data-desktop-apps-install]");
-		await b.click("[data-desktop-apps-install]");
+		await askInstall(b);
 		await b.wait(shown("[data-desktop-apps-mine]"));
 		await b.settled("[data-desktop-apps-sheet]");
 		await b.click("[data-desktop-apps-mine]");

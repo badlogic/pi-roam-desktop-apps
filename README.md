@@ -26,10 +26,10 @@ pi-roam plugin install https://github.com/badlogic/pi-roam-desktop-apps
 
 ## Make an app
 
-1. Choose **Install as app** for what should become an app. It is in the ⋯ menu of its row in the sidebar, in its
-   **Settings** and its **Share**, in the command menu for what is open, and, in a Pi newer than 1.12, in the menu of its
-   tab: a right click on the tab, on a phone ⋯ beside it in the list of tabs. (The video still shows a button in the title
-   bar.) In a session you choose: the session itself, or one of the things in it.
+1. Choose **Install as app** for what should become an app. It is in the ⋯ menu of its row in the sidebar, in
+   **Search** for what is open, and in the menu of its tab: a right click on the tab, on a phone ⋯ beside it in the list
+   of tabs. Pi 1.12 has no such menu: there it is in the thing's **Share** too. (The video still shows a button in the
+   title bar.) In a session you choose: the session itself, or one of the things in it.
 2. Give it a name and an icon: the thing's own symbol, the name's first letter, an emoji or a picture of yours.
 3. Choose the computer:
    - **Connected computers** are the Windows PCs and Macs connected to this Pi that you may use. A press installs the app

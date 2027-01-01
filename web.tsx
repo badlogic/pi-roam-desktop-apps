@@ -1,5 +1,5 @@
-// The plugin on the page: the window an installed app opens, Install as app in the command menu, the menus of the coding
-// rail and of a tab, and a place's or a thing's Settings and Share, and the person's list of apps in their settings.
+// The plugin on the page: the window an installed app opens, Install as app in the command menu and the menus of the
+// coding rail and of a tab, and the person's list of apps in their settings.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, ComputerIcon, command, DownloadIcon, PluginTexts, pageHold } from "@earendil-works/pi-roam/v1/web";
@@ -47,17 +47,19 @@ export default defineFacet((_host, self) => {
 	pageHold(self, function InstallAsApp() {
 		return <InstallHold asks={asks} />;
 	});
-	self.contribute(ShareParts, [
-		{
-			slot: "share",
-			part: desktopAppsPlugin.id("install-row"),
-			order: 5,
-			component: function InstallHere(props: SharePartProps) {
-				return <InstallRow asks={asks} {...props} />;
+	// Without a tab's menu, in Pi 1.12, a phone has no other way to a thing in a session than a row above who has access.
+	if (TabMenuActions === undefined)
+		self.contribute(ShareParts, [
+			{
+				slot: "share",
+				part: desktopAppsPlugin.id("install-row"),
+				order: 5,
+				component: function InstallHere(props: SharePartProps) {
+					return <InstallRow asks={asks} {...props} />;
+				},
 			},
-		},
-	]);
-	if (TabMenuActions !== undefined)
+		]);
+	else
 		self.contribute(TabMenuActions, [
 			{
 				id: desktopAppsPlugin.id("install"),

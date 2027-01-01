@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.3]
+
+### Changed
+
+- **Install as app** is no longer in Share and in the Share part of Settings: it has nothing to do with sharing. It is in the
+  menu of a tab, the menu of a row in the sidebar, and Search. In Pi 1.12, which has no menu of a tab, the row stays.
+- The steps for an old Pi app on Android lead to the thing itself and say where **Install as app** is there.
+
 ## [0.2.2]
 
 ### Fixed

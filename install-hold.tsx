@@ -1,5 +1,5 @@
-// Install as app where a place or a thing shows: the command for what the page shows, the row in its Settings and its
-// Share, and the one sheet they and the coding rail's menus open.
+// Install as app: the command for what the page shows, the one sheet it and the menus of the coding rail and of a tab
+// open, and a row in Pi 1.12, which has no menu of a tab.
 
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -36,7 +36,7 @@ export function InstallHold({ asks }: { readonly asks: InstallAsks }) {
 	return <InstallSheet asked={asked} key={targetKey(asked.target)} onClose={() => asks.ask(undefined)} />;
 }
 
-/** Install as app in a place's or a thing's Settings and in its Share; not in an installed app's own window. */
+/** The row in Pi 1.12, in a place's or a thing's Share and Settings; not in an installed app's own window. */
 export function InstallRow({
 	asks,
 	workspace,

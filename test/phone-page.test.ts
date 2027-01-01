@@ -318,7 +318,7 @@ describe("in a Pi app from before its move", () => {
 			await shot(w, `old-pi-sheet-${name}`);
 			await b.click("[data-desktop-apps-old-pi] [data-desktop-apps-copy]");
 			await b.wait("window.copied !== undefined");
-			assert.match(await b.evaluate("window.copied"), new RegExp(`^${w.page.origin}/.*${thing}.*/settings`));
+			assert.match(await b.evaluate("window.copied"), new RegExp(`^${w.page.origin}/.*/t/${thing}(\\?|$)`));
 			assert.deepEqual(await listed(w, w.me), [], "nothing was made for it");
 		});
 

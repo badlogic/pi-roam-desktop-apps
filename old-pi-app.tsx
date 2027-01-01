@@ -28,7 +28,8 @@ export function OldPiApp({ target }: { readonly target: AppTarget }) {
 	const { workspace, thing } = target;
 	const shown =
 		thing === undefined ? { kind: "workspace" as const, workspace } : { kind: "thing" as const, workspace, thing };
-	const url = new URL(links.href(shown, { kind: "settings" }), location.origin).href;
+	// Its own page: the search the steps name is for what is open.
+	const url = new URL(links.href(shown), location.origin).href;
 	return (
 		<div
 			className={styles.oldPi}
