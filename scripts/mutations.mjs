@@ -790,6 +790,13 @@ const RULES = [
 	],
 	["an iPhone's steps are above the Share sheet", "phone-page.ts", "isHigh: true", "isHigh: false", "phone-page"],
 	["in Radius's frame a phone gets a new tab", "this-phone.ts", "window.parent !== window", "false", "phone-page"],
+	[
+		"a manifest's address stays below Android's limit",
+		"phone-page.ts",
+		"[144, 5], [144, 5, 72]])",
+		"[144, 5]])",
+		"phone-page",
+	],
 	["Pi 1.12 keeps the row in Share", "web.tsx", "if (TabMenuActions === undefined)", "if (false)", "sheet"],
 	[
 		"an old Pi app's link leads to the thing itself",

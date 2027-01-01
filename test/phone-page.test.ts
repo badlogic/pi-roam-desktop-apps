@@ -9,8 +9,9 @@ import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { ICON_SIZES } from "../icon-sizes.ts";
 import { askInstall, type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
-import { ICON, listed, makeDocument, mineSignedIn, pluginCopy, request } from "./world.ts";
+import { ICON, listed, makeDocument, mineSignedIn, noise, photo, pluginCopy, png, request } from "./world.ts";
 
 const IPHONE =
 	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1";
@@ -53,11 +54,11 @@ async function opened(
 }
 
 /** A new app of the page's person, and its link at this Pi's own address, where the browser is. */
-async function linkOf(name: string, thing?: string): Promise<{ app: string; path: string }> {
+async function linkOf(name: string, thing?: string, icon = ICON): Promise<{ app: string; path: string }> {
 	const args = {
 		workspace: w.home,
 		name,
-		icon: ICON,
+		icon,
 		system: "phone" as const,
 		...(thing && { thing: thing as never }),
 	};
@@ -398,6 +399,25 @@ describe("on Android", () => {
 		`${TITLE} === ${JSON.stringify(title)} && ${inFrame('document.querySelector("[data-desktop-apps-window]") !== null')}`;
 	const KEPT = 'localStorage.getItem("badlogic.desktop-apps.phone")';
 
+	it("its manifest's address stays below what Android takes, whatever the icon: a longer one installs nothing", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		const length = async (icon: Buffer[]) => {
+			const { path } = await linkOf("Ein schönes Foto \u{1f3d4}", undefined, icon);
+			// Another page between: a link to the same one changes its fragment alone.
+			await w.page.open(`${PHONE_PAGE}/page.css`);
+			await w.page.open(path);
+			await b.wait('document.querySelector("link[rel=manifest]") !== null');
+			const { icons } = await manifestOf(b);
+			assert.deepEqual([icons.length, icons[0]!.src.slice(0, 22)], [1, "data:image/png;base64,"]);
+			assert.ok(Number.parseInt(icons[0]!.sizes, 10) >= 144, "Chrome installs nothing with a smaller one");
+			return b.evaluate<number>('document.querySelector("link[rel=manifest]").href.length');
+		};
+		assert.ok((await length(ICON)) <= 30_000);
+		assert.ok((await length(ICON_SIZES.map((size) => photo(size)))) <= 30_000, "a picture full of detail");
+		const worst = await length(ICON_SIZES.map((size) => (size === 512 ? noise(size) : png(size))));
+		assert.ok(worst <= 30_000, `nothing but noise: ${worst}`);
+	});
+
 	it("signed in there, one press installs it; it has a scope of its own and opens with that sign-in, in a frame", async () => {
 		const b = await opened(PHONE, { isAndroid: true });
 		const thing = await makeDocument(w, w.home, "Plan");
@@ -409,10 +429,16 @@ describe("on Android", () => {
 		await offer(b);
 		await b.wait(shown("#go"));
 		await shot(w, "android-install");
+		await b.evaluate(
+			"{ const real = setTimeout; window.setTimeout = (run, ms) => real(run, ms > 20_000 ? 500 : ms); }",
+		);
 		await b.click("#go");
 		await b.wait("window.prompted === 1");
+		// Chrome says so as an install starts, and of one that fails: the page promises nothing by it.
 		await b.evaluate('dispatchEvent(new Event("appinstalled"))');
-		await b.wait(says("Its icon comes to your home screen"));
+		await b.wait('document.getElementById("text").textContent.startsWith("Chrome installs it")');
+		await b.wait('document.getElementById("text").textContent === "Its icon isn\'t on the home screen?"');
+		assert.equal(await b.evaluate('document.getElementById("go").textContent'), "Try again");
 		assert.equal(await b.evaluate(KEPT), null, "no sign-in of its own");
 		assert.deepEqual(await listed(w, w.me), []);
 
@@ -504,7 +530,7 @@ describe("on Android", () => {
 		assert.equal(await b.evaluate('document.getElementById("note").hidden'), true, "nothing is in the way there");
 		await shot(w, "android-in-pis-app");
 		await b.evaluate('dispatchEvent(new Event("appinstalled"))');
-		await b.wait(says("Its icon comes to your home screen"));
+		await b.wait('document.getElementById("text").textContent.startsWith("Chrome installs it")');
 	});
 
 	it("the sheet in Pi's own app opens the page in a window of its own, where Chrome has its menu", async () => {

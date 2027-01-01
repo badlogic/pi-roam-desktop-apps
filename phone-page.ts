@@ -13,19 +13,68 @@ export const PHONE_STORAGE = "badlogic.desktop-apps.phone";
 /** How many seconds Chrome has to offer the install: it looks at the manifest and its pictures first. */
 const OFFER_S = 6;
 
+/**
+ * The longest the manifest's address may get. An app Chrome installs keeps it as one value of its own Android manifest,
+ * and Android refuses an app with a value of more than 32,768 characters (measured on Android 17).
+ */
+const MANIFEST_MAX = 30_000;
+
+/** How many seconds an install has until the page says what to do if nothing came: no browser tells how it ended. */
+const INSTALL_S = 30;
+
 /** The page's part for Android. */
 const ANDROID = `let prompt, app, isInstalled = false;
+/** An install runs: no browser tells how it ends, and one that fails with the page out of sight leaves nothing. */
+const wait = () => {
+	if (isInstalled) return;
+	isInstalled = true;
+	say(app.name, t.installing);
+	setTimeout(() => say(app.name, t.notThere, { steps: t.notThereSteps, go: [t.tryAgain, () => location.reload()], note: t.covered }), ${INSTALL_S * 1000});
+};
 addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); prompt = event; offer(); });
-addEventListener("appinstalled", () => { isInstalled = true; sessionStorage.setItem("installed", "1"); say(t.added, t.addedText); });
+// Chrome says this as an install starts, and also of one that fails later.
+addEventListener("appinstalled", () => { sessionStorage.setItem("installed", "1"); wait(); });
 const offer = () => {
 	if (!app || isInstalled) return;
 	say(app.name, "", { go: [t.install, async () => {
 		const shown = prompt;
 		prompt = undefined;
 		shown.prompt();
-		if ((await shown.userChoice).outcome === "accepted") { if (!isInstalled) say(app.name, t.installing); }
+		if ((await shown.userChoice).outcome === "accepted") wait();
 		else location.reload();
 	}] });
+};
+const manifestWith = (own, colour, icon, size) => "data:application/manifest+json," + encodeURIComponent(JSON.stringify({
+	name: app.name, short_name: app.name, id: own, scope: own, start_url: own + "?open=" + encodeURIComponent(app.open),
+	display: "standalone", background_color: colour, theme_color: colour,
+	// The picture once: the address holds it.
+	icons: [{ src: icon, sizes: size + "x" + size, type: "image/png", purpose: "any maskable" }],
+}));
+/**
+ * The app's manifest, its picture as good as the address has room for: smaller, then with fewer shades. A PNG always:
+ * Chrome offers no install for a JPEG, and Google's server answers a WebP with an error. Nor does it for one below 144
+ * pixels: at last it has half the detail and no transparency, so that even noise has room.
+ */
+const manifestFor = async (own, colour) => {
+	let manifest = manifestWith(own, colour, app.large, 512);
+	if (manifest.length <= ${MANIFEST_MAX}) return manifest;
+	const picture = Object.assign(new Image(), { src: app.large });
+	await picture.decode();
+	for (const [size, bits, grain = size] of [[384, 0], [256, 0], [192, 0], [256, 2], [192, 2], [192, 3], [192, 4], [144, 4], [144, 5], [144, 5, 72]]) {
+		const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+		const pen = canvas.getContext("2d");
+		pen.imageSmoothingQuality = "high";
+		if (grain < size) { pen.fillStyle = colour; pen.fillRect(0, 0, grain, grain); }
+		pen.drawImage(picture, 0, 0, grain, grain);
+		pen.imageSmoothingEnabled = false;
+		if (grain < size) pen.drawImage(canvas, 0, 0, grain, grain, 0, 0, size, size);
+		const pixels = pen.getImageData(0, 0, size, size);
+		pixels.data.forEach((value, at) => { if (at % 4 !== 3) pixels.data[at] = (value >> bits) << bits; });
+		pen.putImageData(pixels, 0, 0);
+		manifest = manifestWith(own, colour, canvas.toDataURL("image/png"), size);
+		if (manifest.length <= ${MANIFEST_MAX}) break;
+	}
+	return manifest;
 };
 /** The same page in Chrome, for a browser that makes no apps. */
 const inChrome = "intent:" + location.origin.slice(6) + path + "#" + token + "#Intent;scheme=https;package=com.android.chrome;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end";
@@ -74,15 +123,7 @@ const onAndroid = async () => {
 	}
 	const colour = matchMedia("(prefers-color-scheme: dark)").matches ? "#1b1b1b" : "#fcfcfc";
 	const own = location.origin + path + "/app/" + app.app + "/";
-	add("manifest", "data:application/manifest+json," + encodeURIComponent(JSON.stringify({
-		name: app.name, short_name: app.name, id: own, scope: own, start_url: own + "?open=" + encodeURIComponent(app.open),
-		display: "standalone", background_color: colour, theme_color: colour,
-		icons: [
-			{ src: app.small, sizes: "256x256", type: "image/png", purpose: "any" },
-			{ src: app.large, sizes: "512x512", type: "image/png", purpose: "any" },
-			{ src: app.large, sizes: "512x512", type: "image/png", purpose: "maskable" },
-		],
-	})));
+	add("manifest", await manifestFor(own, colour));
 	document.title = app.name;
 	by("icon").src = app.small;
 	by("icon").hidden = false;

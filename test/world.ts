@@ -96,6 +96,51 @@ export default defineFacet((host) => {
 /** A PNG of one colour, `size` pixels wide and high. */
 export function png(size: number, colour: readonly [number, number, number, number] = [200, 80, 40, 255]): Buffer {
 	const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: size }, () => Buffer.from(colour))]);
+	return pngOf(
+		size,
+		Array.from({ length: size }, () => row),
+	);
+}
+
+/** A PNG of nothing but noise: at 512 pixels nearly as large as an icon may be. The same each time. */
+export function noise(size: number): Buffer {
+	let at = 11;
+	const any = () => {
+		at = (at * 16807) % 2147483647;
+		return at % 256;
+	};
+	return pngOf(
+		size,
+		Array.from({ length: size }, () =>
+			Buffer.from([0, ...Array.from({ length: size * 4 }, (_, at) => (at % 4 === 3 ? 255 : any()))]),
+		),
+	);
+}
+
+/** A PNG with detail everywhere, as a photo has it: hardly any smaller than its pixels. */
+export function photo(size: number): Buffer {
+	let at = 7;
+	const grain = () => {
+		at = (at * 16807) % 2147483647;
+		return at % 12;
+	};
+	return pngOf(
+		size,
+		Array.from({ length: size }, (_, y) =>
+			Buffer.from([
+				0,
+				...Array.from({ length: size }, (_, x) => [
+					90 + grain() + x / 8,
+					80 + grain() + y / 8,
+					70 + grain(),
+					255,
+				]).flat(),
+			]),
+		),
+	);
+}
+
+function pngOf(size: number, rows: readonly Buffer[]): Buffer {
 	const head = Buffer.alloc(13);
 	head.writeUInt32BE(size, 0);
 	head.writeUInt32BE(size, 4);
@@ -103,7 +148,7 @@ export function png(size: number, colour: readonly [number, number, number, numb
 	return Buffer.concat([
 		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
 		chunk("IHDR", head),
-		chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))),
+		chunk("IDAT", deflateSync(Buffer.concat(rows))),
 		chunk("IEND", Buffer.alloc(0)),
 	]);
 }

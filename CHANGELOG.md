@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.5]
+
+### Fixed
+
+- On Android a widget's app can be a real one: its icon made the manifest's address longer than Android takes, so Chrome
+  could only make a shortcut or ended without a word.
+- The install page on Android no longer promises an icon: it asks to stay until it is there, and after half a minute says
+  what to do if nothing came.
+
 ## [0.2.4]
 
 ### Changed

@@ -236,6 +236,9 @@ The same page and key (`system: "android"`), and a manifest made on the phone. W
   an app has id, scope and start below `/phone/app/<app>/`, and Pi's own app lives below `/pwa/` in a Pi newer than 1.12. An older one covers all
   of the Pi: the page then says how to get around it. Whether the Pi has moved shows in `/pwa/…/page.css` being a stylesheet; whether
   the app on that phone has, nothing tells.
+- **A short manifest.** Chrome keeps the manifest's address, the picture in it, as one value of the app it has made, and Android refuses an
+  app with a value of more than 32,768 characters: then only a shortcut comes, or nothing. So the picture is in it once, and smaller
+  where it has to be. No browser tells how an install ends: the page says what to do if nothing came.
 - **A frame.** An app opens `phoneShell`, which shows the window in a frame. Pi's page writes addresses of its own, and out of the
   scope Chrome shows its bar. Only the window may be framed, and only by the Pi's own pages (`window-frame`). A reload makes the
   frame anew where it was; the old one's steps in the history are gone over, or Back would do nothing for as many presses.
