@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { frameSession } from "./frame-session.ts";
-import { pageWorld } from "./page-world.ts";
+import { comes, pageWorld } from "./page-world.ts";
 import { BY, pluginCopy } from "./world.ts";
 
 const HTML = `<h1>x</h1><script>window.heard = []; addEventListener("load", () => addEventListener("resize", () => heard.push(innerHeight)));</script>`;
@@ -32,7 +32,8 @@ it("tells a loaded widget its size once more, and leaves it at its full size", {
 		);
 		await w.page.open(`/at/w/${w.home}/t/${thing}?app=badlogic.desktop-apps.window`);
 		const frame = await frameSession(w.page.browser);
-		await frame.wait("window.heard?.length >= 2 && heard.at(-1) === heard.at(-2) + 1");
+		const hears = "window.heard?.length >= 2 && heard.at(-1) === heard.at(-2) + 1";
+		assert.ok(await comes(frame, hears), "the widget hears of its size");
 		const full = await w.page.browser.evaluate<number>(
 			`document.querySelector("iframe[data-html-widgets-frame]").getBoundingClientRect().height`,
 		);

@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { askInstall, type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
+import { askInstall, comes, type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
 import { ICON, listed, makeDocument, mineSignedIn, pluginCopy, request } from "./world.ts";
 
 const IPHONE =
@@ -534,7 +534,7 @@ describe("on Android", () => {
 		await b.settled("[data-desktop-apps-sheet]");
 		await b.evaluate("window.parent = {}; window.open = (...args) => { window.led = args; return null; };");
 		await b.click("[data-desktop-apps-here]");
-		await b.wait("window.led !== undefined");
+		assert.ok(await comes(b, "window.led !== undefined"), "a new tab is asked for");
 		const [url, target] = await b.evaluate<string[]>("window.led");
 		assert.match(url!, /^https:\/\/pi\.example\.test\/x\/badlogic\.desktop-apps\/phone#/);
 		assert.equal(target, "_blank");

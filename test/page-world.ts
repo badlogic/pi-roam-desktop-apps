@@ -50,6 +50,13 @@ export async function pageWorld(
 export const shown = (selector: string) =>
 	`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
 
+/** Whether `expression` comes true in `at`, a page or a frame, within ten seconds: what a broken rule never does. */
+export async function comes(at: { evaluate<T>(expression: string): Promise<T> }, expression: string): Promise<boolean> {
+	for (const end = Date.now() + 10_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 50)))
+		if (await at.evaluate<boolean>(`Boolean(${expression})`)) return true;
+	return false;
+}
+
 /** An expression: the page's visible text has `text`. */
 export const says = (text: string) => `document.body.innerText.includes(${JSON.stringify(text)})`;
 

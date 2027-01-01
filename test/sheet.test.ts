@@ -14,7 +14,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import * as layout from "@earendil-works/pi-roam/v1/web/layout";
 import { TabMenuActions } from "../tab-menu.ts";
-import { askInstall, type PageWorld, pageWorld, saveTo, says, shot, shown } from "./page-world.ts";
+import { askInstall, comes, type PageWorld, pageWorld, saveTo, says, shot, shown } from "./page-world.ts";
 import {
 	BY,
 	ICON,
@@ -461,7 +461,7 @@ describe("where it is asked for", () => {
 			assert.equal(await b.evaluate(ROW), null);
 			return;
 		}
-		await b.wait(shown(`[data-desktop-apps-install="${thing}"]`));
+		assert.ok(await comes(b, shown(`[data-desktop-apps-install="${thing}"]`)), "the row is there");
 		await b.settled("[data-desktop-apps-install]");
 		await b.click("[data-desktop-apps-install]");
 		await b.wait(READY);
