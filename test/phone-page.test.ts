@@ -86,8 +86,8 @@ const startOf = ({ start_url }: Manifest) => start_url.slice(new URL(start_url).
 
 describe("the page that puts an app on the home screen", () => {
 	for (const [name, language, colorScheme, words, share] of [
-		["light", "en-US", "light", "Tap Add to Home Screen.", "behind •••, or on iOS 27 behind ≡"],
-		["german-dark", "de-AT", "dark", "Zum Home-Bildschirm", "hinter •••, unter iOS 27 hinter ≡"],
+		["light", "en-US", "light", "Tap Add to Home Screen.", "then View More, if it is there"],
+		["german-dark", "de-AT", "dark", "Zum Home-Bildschirm", "dann auf „Mehr anzeigen“, falls es da ist"],
 	] as const)
 		it(`works signed out, says what to do, and is an app of its own to the browser: ${name}`, async () => {
 			const b = await opened(PHONE, { language, colorScheme });
@@ -98,6 +98,17 @@ describe("the page that puts an app on the home screen", () => {
 			await b.wait(says(words));
 			await b.wait(says(share));
 			await shot(w, `phone-page-${name}`);
+			// An iPhone SE, below its status bar of 20 points: Safari's Share sheet covers all from 285 points down.
+			await b.call("Emulation.setDeviceMetricsOverride", {
+				width: 375,
+				height: 560,
+				deviceScaleFactor: 2,
+				mobile: true,
+			});
+			await b.settled("#steps");
+			await shot(w, `phone-page-small-${name}`);
+			const end = await b.evaluate<number>('document.querySelector("#steps").getBoundingClientRect().bottom');
+			assert.ok(end <= 255, `every step is above the Share sheet: they end at ${end}`);
 			const secret = path.split(".").at(-1)!;
 			assert.equal(
 				await b.evaluate("location.href"),

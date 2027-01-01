@@ -6,6 +6,8 @@
 
 - **Install as app** is offered only for what has something to open: widgets, boards, documents and what plugins show. A
   machine, an MCP server, a model provider or a set of tools has its settings alone.
+- The steps on an iPhone stand at the top of the page, where Safari's Share sheet doesn't cover them, and name View More before
+  it is needed.
 
 ### Fixed
 

@@ -51,7 +51,7 @@ folder under **Pi Apps**. Neither needs an administrator.
 - **From a computer:** choose **Phone or tablet**. Scan the code it shows with the phone's camera; you need
   not be signed in there.
 
-A page with the app's icon and name opens in Safari. Tap **Share**, **Add to Home Screen**, **Add**: the last taps are
+A page with the app's icon and name opens in Safari. Tap **Share**, **View More**, **Add to Home Screen**, **Add**: the last taps are
 yours, as Apple lets no page do them. Then open the app once within a day: that signs it in.
 
 The app has its own icon, fills the screen and is apart from Pi's own app and from your other ones. It needs no store.

@@ -478,8 +478,8 @@ export const PHONE_TEXTS = {
 		usedText: "Make a new one in your Pi: Install as app, or Your settings, Desktop apps, Add again.",
 		iosText: "Put it on your home screen:",
 		iosSteps: [
-			"Tap Share. It may be behind •••, or on iOS 27 behind ≡ in the address bar.",
-			"Tap Add to Home Screen. It may be behind View More.",
+			"Tap Share (behind •••, on iOS 27 behind ≡ in the address bar), then View More, if it is there.",
+			"Tap Add to Home Screen. You may have to scroll down.",
 			"Leave Open as Web App on and tap Add.",
 		],
 		iosNote: "Then open it there within a day: the first start signs it in as you.",
@@ -533,8 +533,8 @@ export const PHONE_TEXTS = {
 			"Mach in deinem Pi einen neuen: „Als App installieren“, oder „Deine Einstellungen“, „Desktop-Apps“, „Noch einmal hinzufügen“.",
 		iosText: "So kommt sie auf den Home-Bildschirm:",
 		iosSteps: [
-			"Tippe auf „Teilen“. Vielleicht steckt es hinter •••, unter iOS 27 hinter ≡ in der Adressleiste.",
-			"Tippe auf „Zum Home-Bildschirm“. Vielleicht steckt es hinter „Mehr anzeigen“.",
+			"Tippe auf „Teilen“ (hinter •••, unter iOS 27 hinter ≡ in der Adressleiste), dann auf „Mehr anzeigen“, falls es da ist.",
+			"Tippe auf „Zum Home-Bildschirm“. Vielleicht musst du nach unten scrollen.",
 			"Lass „Als Web-App öffnen“ an und tippe auf „Hinzufügen“.",
 		],
 		iosNote: "Öffne sie dort innerhalb eines Tages: Der erste Start meldet sie als dich an.",

@@ -121,7 +121,8 @@ const agent = navigator.userAgent;
 const isIphone = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 // "Desktop site" says Linux, but for the platform.
 const isAndroid = /Android|Linux armv8/.test(agent + " " + navigator.platform);
-const say = (title, text, { steps, go, note } = {}) => {
+const say = (title, text, { steps, go, note, isHigh = false } = {}) => {
+	document.body.classList.toggle("high", isHigh);
 	by("title").textContent = title;
 	by("text").textContent = text ?? "";
 	by("steps").replaceChildren(...(steps ?? []).map((step) => Object.assign(document.createElement("li"), { textContent: step })));
@@ -184,7 +185,8 @@ const start = async () => {
 	if (!app) return say(t.used, t.usedText);
 	sessionStorage.setItem("token", app.start);
 	describe(app);
-	say(app.name, t.iosText, { steps: t.iosSteps, note: t.iosNote });
+	// Safari's Share sheet covers the page from 285 points down on the smallest iPhone: the steps end above it.
+	say(app.name, t.iosText, { steps: t.iosSteps, note: t.iosNote, isHigh: true });
 };
 start();`,
 	);
@@ -232,6 +234,13 @@ h1 { margin: 0; font: var(--semantic-typography-ui-label); font-size: 1.25rem; o
 p { margin: var(--semantic-dimension-space-gap-small) 0 0; color: var(--semantic-color-text-secondary); }
 ol { margin: var(--semantic-dimension-space-gap-medium) 0 0; padding-inline-start: 1.5rem; text-align: start; }
 li { padding-block: var(--semantic-dimension-space-gap-x-small); }
+body.high { place-items: start; }
+.high main { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--semantic-dimension-space-gap-small); align-items: center; padding-block-start: var(--semantic-dimension-space-gap-small); text-align: start; }
+.high main > :not(img, h1) { grid-column: 1 / -1; }
+.high img { inline-size: 2rem; block-size: 2rem; margin: 0; }
+.high h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.high p, .high ol { margin-block-start: var(--semantic-dimension-space-gap-x-small); }
+.high li { padding-block: 0.125rem; }
 [hidden] { display: none; }
 button {
 	margin-block-start: var(--semantic-dimension-space-gap-medium);
