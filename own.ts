@@ -39,7 +39,7 @@ export const AppSystem = oneOf("windows", "macos");
 export type AppSystem = Static<typeof AppSystem>;
 
 /** The phones: "phone" until one opened its link, which says what it is. */
-export const PhoneSystem = oneOf("phone", "ios");
+export const PhoneSystem = oneOf("phone", "ios", "android");
 export type PhoneSystem = Static<typeof PhoneSystem>;
 
 /** Whether an app on `system` is a phone's. */
@@ -139,8 +139,8 @@ export type HandedApp = Exclude<Handed, { readonly kind: "asks" }>;
  *   gone.
  */
 export const MyDesktopApps = desktopAppsPlugin.remote("mine", {
-	// 2: phones, in the list and in what a download hands over.
-	version: 2,
+	// 2: phones, in the list and in what a download hands over. 3: Android among them.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

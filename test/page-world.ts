@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import {
+	type Browser,
 	type OpenedPage,
 	openPage,
 	owner,
@@ -73,4 +74,21 @@ export async function shot({ page }: PageWorld, name: string): Promise<void> {
 		readonly data: string;
 	};
 	await writeFile(join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
+}
+
+/** Runs Install as app in the command menu: the way to the sheet on every page. */
+export async function askInstall(browser: Browser): Promise<void> {
+	await browser.wait('document.querySelector("[data-title-bar]") !== null');
+	for (const type of ["keyDown", "keyUp"])
+		await browser.call("Input.dispatchKeyEvent", {
+			...{ type, modifiers: 2, key: "k", code: "KeyK", windowsVirtualKeyCode: 75 },
+		});
+	await browser.wait('document.activeElement?.tagName === "INPUT"');
+	const isGerman = await browser.evaluate<boolean>('navigator.language.startsWith("de")');
+	const name = isGerman ? "Als App installieren" : "Install as app";
+	await browser.call("Input.insertText", { text: name });
+	await browser.wait(
+		`[...document.querySelectorAll("[role=option]")].some((each) => each.textContent.includes(${JSON.stringify(name)}))`,
+	);
+	await browser.enter();
 }

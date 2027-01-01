@@ -13,18 +13,21 @@ import { desktopAppProvider } from "./sign-in.ts";
 import { SIGNED_OUT_SCRIPT, START_SCRIPT } from "./signed-out.ts";
 import { serveStore } from "./store.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	// By the facet itself, so it is there from the first call on: an object of its own may still be opening then, and
+	// until Pi has the provider it doesn't know that an app's sign-in links no device.
+	self.contribute(SignInProviders, desktopAppProvider);
 	serveStore(host);
 	serveComputerUsers(host);
 	serveMine(host);
 	serveDownloads(host);
 	servePhone(host);
 	serveCleanup(host);
-	contribute(host, desktopAppsPlugin.id("sign-in"), (self) => {
-		self.contribute(SignInProviders, desktopAppProvider);
-		self.contribute(PageHeadScripts, { source: SIGNED_OUT_SCRIPT, when: "signedOut" });
+	// A facet gives a registry one value, so these have an object each.
+	contribute(host, desktopAppsPlugin.id("signed-out"), (own) => {
+		own.contribute(PageHeadScripts, { source: SIGNED_OUT_SCRIPT, when: "signedOut" });
 	});
-	contribute(host, desktopAppsPlugin.id("start"), (self) => {
-		self.contribute(PageHeadScripts, { source: START_SCRIPT, when: "always" });
+	contribute(host, desktopAppsPlugin.id("start"), (own) => {
+		own.contribute(PageHeadScripts, { source: START_SCRIPT, when: "always" });
 	});
 });

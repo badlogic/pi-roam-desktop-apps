@@ -1,4 +1,4 @@
-// An app on an iPhone, on the server: its link and what the page behind it gets. The page itself is in
+// An app on a phone, on the server: its link and what the page behind it gets. The page itself is in
 // test/phone-page.test.ts.
 
 import assert from "node:assert/strict";
@@ -63,7 +63,8 @@ async function link(who: PiRoamPrincipal, name: string, thing?: string): Promise
 }
 
 type Data = { app: string; name: string; start: string; open: string; small: string; large: string };
-const ask = (token: unknown) => request(w, `${PHONE}/data`, { body: { token } });
+const ask = (token: unknown, system = "ios", signIn?: string) =>
+	request(w, `${PHONE}/data`, { body: { token, system }, ...(signIn !== undefined && { token: signIn }) });
 const data = async (token: string): Promise<Data> => {
 	const answer = await ask(token);
 	assert.equal(answer.status, 200);
@@ -202,6 +203,73 @@ describe("a phone's link", () => {
 	});
 });
 
+describe("on Android", () => {
+	const android = async (token: string, signIn?: string) => {
+		const answer = await ask(token, "android", signIn);
+		assert.equal(answer.status, 200);
+		return (await answer.json()) as Omit<Data, "start"> & { start?: string };
+	};
+	/** A sign-in of `who`'s own, as their browser has one. */
+	const signInOf = async (who: PagePerson) =>
+		w.server.host.root(async (ctx) => {
+			const args = {
+				person: who.person,
+				name: who.name,
+				provider: "test",
+				subject: "a",
+				label: "a phone",
+				kind: "browser" as const,
+			};
+			return (await (await ctx.get(SignIns, {})).issue(args, ctx)).token;
+		}, context);
+
+	it("an app in a browser its person is signed in with gets no sign-in, and nothing of it stays", async () => {
+		const ann = await newPerson("Ann");
+		const { app, key } = await link(ann, "Shares");
+		const got = await android(key, await signInOf(ann));
+		assert.deepEqual([got.app, got.name, got.start], [app, "Shares", undefined]);
+		assert.equal(got.open, `/at/w/${w.home}?app=badlogic.desktop-apps.window`);
+		assert.equal(await rowOf(ann, app), undefined, "it isn't in the list");
+		assert.equal((await ask(key, "android")).status, 403);
+	});
+
+	it("elsewhere it gets a start of its own, and is listed; it gives that up once its person signs in there", async () => {
+		const ann = await newPerson("Ann");
+		const { app, key } = await link(ann, "Own");
+		const { start } = await android(key);
+		const own = (await redeem(w, start!)).token!;
+		assert.deepEqual([(await rowOf(ann, app))!.system, (await rowOf(ann, app))!.opened], ["android", true]);
+		const shared = (signIn?: string) =>
+			request(w, `${PHONE}/shared`, { body: { app }, ...(signIn !== undefined && { token: signIn }) });
+		const bob = await newPerson("Bob");
+		for (const signIn of [undefined, own, await signInOf(bob)]) assert.equal((await shared(signIn)).status, 403);
+		assert.ok(await whoIs(w, own), "nobody else ends it, nor the app itself");
+		assert.equal((await shared(await signInOf(ann))).status, 200);
+		assert.equal(await whoIs(w, own), null);
+		assert.equal(await rowOf(ann, app), undefined);
+	});
+
+	it("another app's sign-in is not its person's: it gets a start of its own", async () => {
+		const ann = await newPerson("Ann");
+		const first = await android((await link(ann, "First")).key);
+		const signIn = (await redeem(w, first.start!)).token!;
+		assert.ok((await android((await link(ann, "Second")).key, signIn)).start);
+	});
+
+	it("is not brought to a browser someone else is signed in with, where it would take their place", async () => {
+		const [ann, bob] = [await newPerson("Ann"), await newPerson("Bob")];
+		const { key } = await link(ann, "Hers");
+		assert.equal((await ask(key, "android", await signInOf(bob))).status, 409);
+		assert.ok((await android(key)).start, "the link stays good");
+	});
+
+	it("no other system is answered", async () => {
+		const { key } = await link(await newPerson("Ann"), "Odd");
+		for (const system of ["windows", "", "phone"]) assert.equal((await ask(key, system)).status, 403);
+		assert.equal((await ask(key)).status, 200);
+	});
+});
+
 it("the page behind it is by nonce, in no frame, and shown to anyone; it holds nothing", async () => {
 	const answer = await request(w, PHONE);
 	const page = await answer.text();
@@ -211,4 +279,45 @@ it("the page behind it is by nonce, in no frame, and shown to anyone; it holds n
 	assert.ok(page.includes(`nonce="${/'nonce-([^']+)'/.exec(policy)![1]}"`));
 	assert.equal(answer.headers.get("cache-control"), "no-store");
 	assert.equal((await request(w, `${PHONE}/page.css`)).headers.get("content-type"), "text/css; charset=utf-8");
+});
+
+describe("what a frame on this Pi may show", () => {
+	const WINDOW = `/at/w/x?app=badlogic.desktop-apps.window`;
+	const get = async (path: string, headers: Record<string, string>) => {
+		const { request: send } = await import("node:http");
+		return new Promise<{ status: number; policy: string; frame: string | undefined }>((resolve, reject) => {
+			const sent = send(
+				{ host: "127.0.0.1", port: w.server.port, path, headers: { host: HOST, ...headers } },
+				(answer) => {
+					answer.resume();
+					const { "content-security-policy": policy = "", "x-frame-options": frame } = answer.headers;
+					resolve({ status: answer.statusCode!, policy: String(policy), frame: frame as string | undefined });
+				},
+			);
+			sent.on("error", reject);
+			sent.end();
+		});
+	};
+	const framed = { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" };
+
+	it("is the window alone: every other page is refused to one, and shown on its own as before", async () => {
+		assert.equal((await get(WINDOW, framed)).status, 200);
+		assert.equal((await get(WINDOW.replace("/at", ""), framed)).status, 200);
+		const others = ["/", "/w/x", "/at/w/x", "/-/x?app=badlogic.desktop-apps.window", "/w/x?app=pi.coding.app"];
+		for (const path of [...others, "/_pi-roam/sign-in/desktop-app/", `${PHONE}/app/abcdefghijkl/x`]) {
+			for (const dest of ["iframe", "frame", "embed", "object"])
+				assert.notEqual((await get(path, { ...framed, "sec-fetch-dest": dest })).status, 200, path);
+		}
+		for (const path of others) assert.equal((await get(path, { "sec-fetch-dest": "document" })).status, 200, path);
+	});
+
+	it("only to this Pi's own origin, and the phone's own pages to nobody", async () => {
+		assert.match((await get(WINDOW, framed)).policy, /frame-ancestors 'self'/);
+		for (const path of [PHONE, `${PHONE}/app/abcdefghijkl/`]) {
+			const { status, policy } = await get(path, {});
+			assert.equal(status, 200);
+			assert.match(policy, /default-src 'none'.*frame-ancestors 'none'/);
+			assert.doesNotMatch(policy, /unsafe/);
+		}
+	});
 });

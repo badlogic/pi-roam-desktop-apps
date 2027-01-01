@@ -42,7 +42,7 @@ import { messages } from "./messages.ts";
 import { type Asks, OthersAsk } from "./others-ask.tsx";
 import { type AppId, type AppSystem, type HandedApp, MyDesktopApps } from "./own.ts";
 import { PhoneIcon } from "./phone-icon.tsx";
-import { isIphone } from "./this-phone.ts";
+import { phoneHere } from "./this-phone.ts";
 import { type HeldApps, useComputers } from "./use-computers.ts";
 import { appTargetOf } from "./window-home.ts";
 
@@ -376,19 +376,22 @@ function Places({
 			if (result.kind === "done") setOthers(result.value.others);
 		});
 	}, [overlap, reach]);
-	const isHere = isIphone();
+	const here = phoneHere();
+	const isHere = here !== undefined;
 	return (
 		<>
 			{!isHere ? null : (
 				<section className={styles.places}>
-					<RowHeading>{t("thisPhone")}</RowHeading>
+					<RowHeading>{t(here === "ios" ? "thisIphone" : "thisPhone")}</RowHeading>
 					{others === false ? <RowNote>{t("othersCant")}</RowNote> : null}
 					<RowList>
 						<ChoiceRow
 							Icon={PhoneIcon}
-							data={{ "data-desktop-apps-here": "" }}
+							data={{ "data-desktop-apps-here": here }}
 							description={
-								going?.kind === "download" && going.system === "phone" ? t("preparing") : t("thisIphoneLine")
+								going?.kind === "download" && going.system === "phone"
+									? t("preparing")
+									: t(here === "ios" ? "thisIphoneLine" : "thisAndroidLine")
 							}
 							disabled={disabled || others !== true}
 							name={t("homeScreen")}

@@ -12,7 +12,6 @@ import {
 	type FacetHost,
 	inArray,
 	int,
-	lit,
 	method,
 	NO_TIME,
 	nul,
@@ -43,7 +42,7 @@ const FIELDS = {
 	workspace: WorkspaceId,
 	/** The thing it shows, `""` for the place itself. */
 	thing: str(),
-	system: str<"windows" | "macos" | "phone" | "ios">(),
+	system: str<"windows" | "macos" | "phone" | "ios" | "android">(),
 	/** The address's origin it opens. */
 	origin: str(),
 	/** The connected computer it was put on, `""` for a download and for one no longer connected. */
@@ -102,7 +101,7 @@ const Secret = obj({ hash: str({ min: 1 }), madeAt: EpochMs, until: EpochMs });
 export const APPS_MAX = 100;
 
 export const AppsStore = desktopAppsPlugin.local("store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		/** `ofPerson`: one person's, the oldest first (index `by_person`); `all`: every one, by id (the key). */
@@ -123,7 +122,13 @@ export const AppsStore = desktopAppsPlugin.local("store", {
 		linked: method(obj({ app: AppId, secret: str() }), union([StoredApp, nul()])),
 		/** `link`, with app `app` fetched: with `secret` only while that is its key, which is used up by it. */
 		fetched: method(
-			obj({ app: AppId, secret: opt(str()), link: Secret, origin: opt(str()), system: opt(lit("ios")) }),
+			obj({
+				app: AppId,
+				secret: opt(str()),
+				link: Secret,
+				origin: opt(str()),
+				system: opt(oneOf("ios", "android")),
+			}),
 			bool(),
 		),
 		/** The app `secret` signs in now, the link used up by its first match, also one that ran out. */

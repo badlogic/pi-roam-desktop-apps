@@ -1,7 +1,7 @@
 # Desktop apps
 
-Turns a widget, a board, a document, a session or a whole place of your Pi into an app on a Windows PC, a Mac or an
-iPhone: an icon on the desktop or the home screen, a window with that one thing in it and nothing of Pi around it, its
+Turns a widget, a board, a document, a session or a whole place of your Pi into an app on a Windows PC, a Mac or a
+phone: an icon on the desktop or the home screen, a window with that one thing in it and nothing of Pi around it, its
 own place in the taskbar or the Dock. It is still your Pi: what changes there changes in the app.
 
 <a href="https://x.com/badlogicgames/status/2138192164408500333">
@@ -26,15 +26,17 @@ pi-roam plugin install https://github.com/badlogic/pi-roam-desktop-apps
 
 ## Make an app
 
-1. Open what should become an app and press **Install as app** in the title bar. It is in the ⋯ menu of a row in the
-   sidebar too, and in the command menu. In a session you choose: the session itself, or one of the things in it.
+1. Choose **Install as app** for what should become an app. It is in the ⋯ menu of its row in the sidebar, in its
+   **Settings** and its **Share**, in the command menu for what is open, and, in a Pi newer than 1.12, in the menu of its
+   tab: a right click on the tab, on a phone ⋯ beside it in the list of tabs. (The video still shows a button in the title
+   bar.) In a session you choose: the session itself, or one of the things in it.
 2. Give it a name and an icon: the thing's own symbol, the name's first letter, an emoji or a picture of yours.
 3. Choose the computer:
    - **Connected computers** are the Windows PCs and Macs connected to this Pi that you may use. A press installs the app
      there. When others can use the computer too, it asks first: see below.
    - **Another computer:** for Windows you download one file and open it on the PC; for a Mac you copy one command into
      its Terminal.
-   - **An iPhone or iPad:** see below.
+   - **A phone or tablet:** see below.
 
 On Windows the app is on the desktop and in the Start menu under **Pi Apps**, on a Mac in **Applications** in your home
 folder under **Pi Apps**. Neither needs an administrator.
@@ -46,13 +48,32 @@ folder under **Pi Apps**. Neither needs an administrator.
 
 - **With the phone in your hand:** open your Pi there, **Install as app**, **Home screen**. From Pi's own app on the home
   screen this leads to Safari, as only a browser can add an app.
-- **From a computer:** choose the iPhone. Scan the code it shows with the phone's camera; you need not be signed in there.
+- **From a computer:** choose **Phone or tablet**. Scan the code it shows with the phone's camera; you need
+  not be signed in there.
 
 A page with the app's icon and name opens in Safari. Tap **Share**, **Add to Home Screen**, **Add**: the last taps are
 yours, as Apple lets no page do them. Then open the app once within a day: that signs it in.
 
 The app has its own icon, fills the screen and is apart from Pi's own app and from your other ones. It needs no store.
-**Android is not offered yet.**
+
+### On Android
+
+- **In Chrome:** open your Pi there, **Install as app**, **Home screen**, **Install**, and **Install** again in Chrome's
+  own question.
+- **From Pi's own app:** the same, but then **⋮**, **Add to Home screen** (or **Install and create shortcut**) and
+  **Install**, twice. Chrome offers it in no other way there.
+- **From a computer:** choose **Phone or tablet** and scan the code.
+
+Where the phone's browser is signed in to your Pi as you, the app uses that sign-in: it has none of its own and isn't in
+your list. It is signed out with the browser. Elsewhere it signs in by itself once and is in the list, until you sign in
+there yourself.
+
+If Pi's own app is on the phone too, your Pi has to be newer than 1.12, and its app on the phone has to have moved since:
+open it once after the update and give Android time, which can take a day or two. Until then, or with Pi 1.12, Chrome
+takes every page of your Pi for a part of that app and may say that yours is *installed already*. The way around it:
+remove Pi's icon, **Keep Data** if Android asks, install your app, and add Pi again.
+
+In Firefox the page leads to Chrome, as an app can't be installed from there.
 
 ## It signs in as you
 
@@ -69,11 +90,11 @@ later, and not who else sits at it. Your own agents that work there can open the
 **End sign-ins** ends your apps with everything else, also those you never opened: their links, commands and files are no
 good any more.
 
-Every app is a sign-in of its own: you see it among your sign-ins, and ending it there ends the app alone. Someone you
+Every app but one that uses its browser's on Android is a sign-in of its own: you see it among your sign-ins, and ending it there ends the app alone. Someone you
 share a thing with can install it too. Their app is theirs: it signs in as them and shows what they may see, no more.
 
 **Your settings → Desktop apps** lists your apps, where each is and when it was last opened. One that is signed out gets a
-**New sign-in** there, the way it came: on the connected computer, or by a new download. On an iPhone it is **Add again**,
+**New sign-in** there, the way it came: on the connected computer, or by a new download. On a phone it is **Add again**,
 and the old icon is yours to remove. An app that was killed or crashed within a second of its first start may have lost
 its sign-in: **New sign-in** helps there too. Apps themselves can't install apps or make new sign-ins: use your Pi in a
 browser.
@@ -88,6 +109,7 @@ your Pi.
 - **Mac:** drag it from Applications, Pi Apps to the Trash. Or **Remove This App...** in the app's menu.
 - **iPhone:** in your Pi first, then hold its icon, **Delete Bookmark**, **Delete**. The phone tells your Pi
   nothing, so the icon's removal alone leaves the app in the list.
+- **Android:** hold its icon, **App info**, **Uninstall**. One in your list: remove it there too.
 - **In your Pi:** your list of apps, **Remove**. It signs out at once. From a connected computer it is taken off too; on
   any other its icon stays until you remove it there.
 
@@ -110,7 +132,8 @@ Saving needs a Pi whose widgets have `pi.download`. Pi Roam 1.12.0 does not have
 - **A host name for other computers.** An app opens the Pi at its own address (**Global settings → Public address**). A Pi
   reached only through Radius has none that an app can use; then apps can be installed on the Pi's own computer alone, and
   the sheet says so.
-- For an iPhone the same host name, over `https`, reachable from the phone. Tried with iOS 26.5.
+- For a phone the same host name, over `https`, reachable from the phone. Tried with iOS 26.5 and Chrome 149 and 159, on
+  simulators.
 - Windows 10 or 11 with the WebView2 runtime (Windows 11 has it), or macOS 14 or newer.
 - For a connected computer the right to use it (**Use**) where the thing is.
 

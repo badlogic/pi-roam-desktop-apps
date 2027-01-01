@@ -1,16 +1,18 @@
-// The plugin on the page: the window an installed app opens, Install as app in the title bar, the command menu and the
-// coding rail's menus, and the person's list of apps in their settings.
+// The plugin on the page: the window an installed app opens, Install as app in the command menu, the menus of the coding
+// rail and of a tab, and a place's or a thing's Settings and Share, and the person's list of apps in their settings.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, ComputerIcon, command, DownloadIcon, PluginTexts, pageHold } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { type SharePartProps, ShareParts } from "@earendil-works/pi-roam/v1/web/things";
 import { APPS_SECTION, AppsSection } from "./apps-section.tsx";
 import { InstallAsks } from "./asked.ts";
 import { WindowApp } from "./contract.ts";
-import { InstallCommand, InstallHold } from "./install-hold.tsx";
+import { InstallCommand, InstallHold, InstallRow } from "./install-hold.tsx";
 import { messages } from "./messages.ts";
 import { desktopAppsPlugin } from "./plugin.ts";
+import { TabMenuActions } from "./tab-menu.ts";
 import { WindowGuard } from "./window-guard.tsx";
 import { SETTINGS, WindowView, windowRoute } from "./window-view.tsx";
 
@@ -24,7 +26,7 @@ export default defineFacet((_host, self) => {
 					title: "Desktop-Apps",
 					description:
 						"Installiert ein Widget, ein Board, ein Dokument, eine Sitzung oder einen ganzen Ort deines Pi als App auf " +
-						"einem Windows-PC oder Mac: eigenes Symbol, eigenes Fenster, sonst nichts von Pi.",
+						"einem Windows-PC, Mac oder Handy: eigenes Symbol, eigenes Fenster, sonst nichts von Pi.",
 				},
 			},
 		},
@@ -45,6 +47,30 @@ export default defineFacet((_host, self) => {
 	pageHold(self, function InstallAsApp() {
 		return <InstallHold asks={asks} />;
 	});
+	self.contribute(ShareParts, [
+		{
+			slot: "share",
+			part: desktopAppsPlugin.id("install-row"),
+			order: 5,
+			component: function InstallHere(props: SharePartProps) {
+				return <InstallRow asks={asks} {...props} />;
+			},
+		},
+	]);
+	if (TabMenuActions !== undefined)
+		self.contribute(TabMenuActions, [
+			{
+				id: desktopAppsPlugin.id("install"),
+				title: messages.message("install"),
+				order: 75,
+				icon: DownloadIcon,
+				appliesTo: ({ target }) => target !== undefined,
+				// As in the rail: the menu and every sheet with it close once this answered.
+				run: async ({ target }) => {
+					if (target !== undefined) setTimeout(() => asks.ask({ target }));
+				},
+			},
+		]);
 	self.contribute(CodingRailActions, [
 		{
 			id: desktopAppsPlugin.id("install"),

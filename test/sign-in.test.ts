@@ -16,10 +16,11 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { SignInProviders, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { HandedOut } from "../own.ts";
+import facet from "../server.ts";
 import { DESKTOP_APP, desktopAppProvider, signInApp } from "../sign-in.ts";
 import { AppsStore } from "../store.ts";
 import {
@@ -185,6 +186,16 @@ describe("an app's own sign-in makes no other", () => {
 			mineSignedIn(w, as, (apps, ctx) => apps.download(args, ctx)),
 			"noSignIn",
 		);
+	});
+
+	it("is known to Pi before anything of the plugin has opened", () => {
+		const given: unknown[] = [];
+		const self = { contribute: (registry: unknown, value: unknown) => void given.push(registry, value) };
+		// A host that opens nothing: what is given here is the facet's own, there from the first call on.
+		const host = new Proxy({}, { get: () => () => undefined });
+		facet.setup(host as never, self as never);
+		const at = given.indexOf(SignInProviders);
+		assert.equal(given[at + 1], desktopAppProvider);
 	});
 
 	it("says that its sign-ins link no device; a Pi that asks for that refuses one", async (t) => {

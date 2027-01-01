@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
 import type { AppSystem, HandedApp, PhoneSystem } from "./own.ts";
-import { addressHere, isIphone } from "./this-phone.ts";
+import { addressHere, phoneHere } from "./this-phone.ts";
 
 /** What was handed over (see the file's head); `again` asks for a download or a command once more. */
 export function HandedOver({
@@ -30,12 +30,14 @@ export function HandedOver({
 		if (url !== undefined) save(url);
 	}, [url]);
 	const link = handed.kind === "phone" ? handed : undefined;
-	const isHere = isIphone();
-	const here = link !== undefined && isHere ? addressHere(link.url) : undefined;
+	const isHere = phoneHere() !== undefined;
+	const { href, target } = link !== undefined && isHere ? addressHere(link.url) : {};
 	useEffect(() => {
 		// The press that asked for it is still what opens it.
-		if (here !== undefined) location.assign(here);
-	}, [here]);
+		if (href === undefined) return;
+		if (target === undefined) location.assign(href);
+		else window.open(href, target, "noopener");
+	}, [href, target]);
 	const title = {
 		installed: () => t("installedOn", handed.kind === "installed" ? handed.computer : ""),
 		windows: () => t("downloaded"),
@@ -104,8 +106,15 @@ export function HandedOver({
 							<QrCode label={t("phoneCode")} text={link.url} />
 						</div>
 					)}
-					{here === undefined ? null : (
-						<ButtonLink className={styles.again} data-desktop-apps-open="" hierarchy="secondary" href={here}>
+					{href === undefined ? null : (
+						<ButtonLink
+							className={styles.again}
+							data-desktop-apps-open=""
+							hierarchy="secondary"
+							href={href}
+							rel="noopener"
+							target={target}
+						>
 							{t("phoneOpen")}
 						</ButtonLink>
 					)}

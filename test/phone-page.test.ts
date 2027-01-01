@@ -7,12 +7,18 @@ import { rm } from "node:fs/promises";
 import { after, afterEach, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
-import { ICON, listed, makeDocument, mineSignedIn, pluginCopy } from "./world.ts";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { askInstall, type PageWorld, pageWorld, says, shot, shown } from "./page-world.ts";
+import { ICON, listed, makeDocument, mineSignedIn, pluginCopy, request } from "./world.ts";
 
 const IPHONE =
 	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1";
+const ANDROID =
+	"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
+/** What Chrome on Android says with "Desktop site" on. */
+const DESKTOP_SITE =
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
 const PHONE_PAGE = "/x/badlogic.desktop-apps/phone";
 const TITLE = "document.title";
 const BARE = `document.querySelector("[data-title-bar], [data-corner-button], [data-coding-rail]") === null`;
@@ -34,13 +40,14 @@ async function opened(
 	viewport: Viewport,
 	{
 		isIphone = true,
+		isAndroid = false,
 		language = "en-US",
 		...options
-	}: { isIphone?: boolean; language?: string; colorScheme?: "light" | "dark" } = {},
+	}: { isIphone?: boolean; isAndroid?: boolean; language?: string; colorScheme?: "light" | "dark" } = {},
 ) {
 	w = await pageWorld(plugin, viewport, options);
 	const b = w.page.browser;
-	const userAgent = isIphone ? IPHONE : await b.evaluate<string>("navigator.userAgent");
+	const userAgent = isAndroid ? ANDROID : isIphone ? IPHONE : await b.evaluate<string>("navigator.userAgent");
 	await b.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language });
 	return b;
 }
@@ -127,7 +134,7 @@ describe("the page that puts an app on the home screen", () => {
 		const b = await opened(PHONE, { isIphone: false });
 		const { path } = await linkOf("Plan");
 		await w.page.open(path);
-		await b.wait(says("Open this on an iPhone or iPad"));
+		await b.wait(says("Open this on a phone or tablet"));
 		await shot(w, "phone-page-elsewhere");
 		await b.call("Emulation.setUserAgentOverride", { userAgent: IPHONE, acceptLanguage: "en-US" });
 		const { identifier } = (await b.call("Page.addScriptToEvaluateOnNewDocument", {
@@ -136,7 +143,7 @@ describe("the page that puts an app on the home screen", () => {
 		})) as { readonly identifier: string };
 		await b.reload();
 		await b.wait(says("Your Pi didn't answer"));
-		await b.click("#again");
+		await b.click("#go");
 		await b.wait(says("Tap Add to Home Screen."));
 		await b.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 		await b.evaluate("sessionStorage.clear()");
@@ -260,14 +267,222 @@ describe("an app on the home screen", () => {
 	});
 });
 
+/** The page is an app's on the home screen, by its display mode, as on Android. */
+const STANDALONE = `{ const real = matchMedia.bind(window); window.matchMedia = (query) => query === "(display-mode: standalone)" ? { matches: true } : real(query); }`;
+
+describe("on Android", () => {
+	/** Chrome offers the install: this browser doesn't, so the page is told as Chrome tells it. */
+	const offer = (b: Browser, outcome = "accepted") =>
+		b.evaluate(`dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+			prompt: () => { window.prompted = (window.prompted ?? 0) + 1; },
+			userChoice: Promise.resolve({ outcome: ${JSON.stringify(outcome)} }),
+		}))`);
+	const onPage = async (b: Browser, name: string, thing?: string) => {
+		const { app, path } = await linkOf(name, thing);
+		await w.page.open(path);
+		await b.wait('document.querySelector("link[rel=manifest]") !== null');
+		return { app, path, manifest: await manifestOf(b) };
+	};
+	const startAt = (manifest: Manifest) => new URL(manifest.start_url).pathname + new URL(manifest.start_url).search;
+	const inFrame = (expression: string) =>
+		`((document) => ${expression})(document.querySelector("iframe")?.contentDocument ?? new Document())`;
+	const isFramed = (title: string) =>
+		`${TITLE} === ${JSON.stringify(title)} && ${inFrame('document.querySelector("[data-desktop-apps-window]") !== null')}`;
+	const KEPT = 'localStorage.getItem("badlogic.desktop-apps.phone")';
+
+	it("signed in there, one press installs it; it has a scope of its own and opens with that sign-in, in a frame", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		const thing = await makeDocument(w, w.home, "Plan");
+		const before = await b.evaluate(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+		const { app, manifest } = await onPage(b, "The plan", thing);
+		const scope = `${w.page.origin}${PHONE_PAGE}/app/${app}/`;
+		assert.deepEqual([manifest.id, manifest.scope, manifest.display], [scope, scope, "standalone"]);
+		assert.ok(manifest.start_url.startsWith(`${scope}?open=`) && !manifest.start_url.includes("#"));
+		await offer(b);
+		await b.wait(shown("#go"));
+		await shot(w, "android-install");
+		await b.click("#go");
+		await b.wait("window.prompted === 1");
+		await b.evaluate('dispatchEvent(new Event("appinstalled"))');
+		await b.wait(says("Its icon comes to your home screen"));
+		assert.equal(await b.evaluate(KEPT), null, "no sign-in of its own");
+		assert.deepEqual(await listed(w, w.me), []);
+
+		await w.page.open(startAt(manifest));
+		await b.wait(isFramed("Plan"));
+		await shot(w, "android-window");
+		assert.equal(await b.evaluate(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`), before);
+		assert.ok((await b.evaluate<string>("location.href")).startsWith(scope), "its address stays below its scope");
+		assert.equal(await b.evaluate(inFrame(BARE)), true);
+		await b.reload();
+		await b.wait(isFramed("Plan"));
+	});
+
+	it("after a reload it is where it was, and Back leaves no step that does nothing", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		const [one, two] = [await makeDocument(w, w.home, "One"), await makeDocument(w, w.home, "Two")];
+		const { manifest } = await onPage(b, "One", one);
+		await w.page.open(startAt(manifest));
+		await b.wait(isFramed("One"));
+		const before = await b.evaluate<number>("navigation.currentEntry.index");
+		const to = `/at/w/${w.home}/t/${two}`;
+		await b.evaluate(
+			inFrame(
+				`(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(to)}; document.body.append(a); a.click(); a.remove(); })()`,
+			),
+		);
+		await b.wait(isFramed("Two"));
+		await b.reload();
+		await b.wait(isFramed("Two"));
+		assert.equal(await b.evaluate("navigation.currentEntry.index"), before);
+		const { currentIndex, entries } = (await b.call("Page.getNavigationHistory")) as {
+			currentIndex: number;
+			entries: { url: string }[];
+		};
+		assert.ok(!entries[currentIndex - 1]?.url.includes("/app/"), "Back leaves the app");
+	});
+
+	it("signed out there, it signs in by itself at its first start, and keeps to that sign-in", async () => {
+		const b = await opened(PHONE, { isAndroid: true, language: "de-AT", colorScheme: "dark" });
+		const thing = await makeDocument(w, w.home, "Plan");
+		const { app, path } = await linkOf("Plan", thing);
+		await b.evaluate(SIGN_OUT);
+		await w.page.open(path);
+		await b.wait('document.querySelector("link[rel=manifest]") !== null');
+		const manifest = await manifestOf(b);
+		const { [app]: kept } = JSON.parse(await b.evaluate(KEPT)) as Record<string, { start: string }>;
+		assert.ok(
+			!JSON.stringify(manifest).includes(kept!.start.split(".")[1]!),
+			"Google sees the manifest: no secret in it",
+		);
+		await offer(b);
+		await b.wait(says("Installieren"));
+		await shot(w, "android-install-german-dark");
+		await b.evaluate(`void (location.href = ${JSON.stringify(startAt(manifest))})`);
+		await b.wait(`${isSignedIn} && ${isFramed("Plan")}`);
+		assert.deepEqual(
+			(await listed(w, w.me)).map(({ system, opened }) => [system, opened]),
+			[["android", true]],
+		);
+		await mineSignedIn(w, w.me, (apps, ctx) => apps.remove({ app: app as never }, ctx));
+		await b.wait(inFrame('document.querySelector("[data-desktop-apps-signed-out]") !== null'));
+		await b.evaluate(`localStorage.clear()`);
+		await b.reload();
+		await b.wait(says("Diese App ist abgemeldet"));
+		await shot(w, "android-signed-out-german-dark");
+	});
+
+	it("nothing offered: the menu's steps, and what to do when Pi's own app is in the way; a reload keeps it", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		await onPage(b, "Plan");
+		await b.wait(says("Tap Add to Home screen, or Install and create shortcut."));
+		// A Pi newer than 1.12 has its own app below /pwa/ on Android: there an old one goes by opening Pi once.
+		const style = await fetch(`${w.page.origin}/pwa${PHONE_PAGE}/page.css`);
+		const isMoved = style.headers.get("content-type")?.startsWith("text/css") === true;
+		await b.wait(says(isMoved ? "Or open Pi once: the phone renews it" : "app on this phone is in the way."));
+		await shot(w, "android-no-offer");
+		await b.reload();
+		await b.wait(says("Asking the browser"));
+		await offer(b, "dismissed");
+		await b.wait(shown("#go"));
+	});
+
+	it("in Pi's own app, in a window of its own, it shows the menu's steps at once", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		await b.call("Page.addScriptToEvaluateOnNewDocument", { source: STANDALONE });
+		await w.page.open((await linkOf("Plan")).path);
+		await b.wait(says("Tap Add to Home screen, or Install and create shortcut."));
+		assert.equal(await b.evaluate("location.href"), `${w.page.origin}${PHONE_PAGE}`);
+		await shot(w, "android-in-pis-app");
+		await b.evaluate('dispatchEvent(new Event("appinstalled"))');
+		await b.wait(says("Its icon comes to your home screen"));
+	});
+
+	it("the sheet in Pi's own app opens the page in a window of its own, where Chrome has its menu", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: `${STANDALONE} window.open = (...args) => { window.led = args; return null; };`,
+		});
+		await w.page.open(`/at/w/${w.home}`);
+		await askInstall(b);
+		await b.wait(shown("[data-desktop-apps-here]"));
+		await b.settled("[data-desktop-apps-sheet]");
+		await b.click("[data-desktop-apps-here]");
+		await b.wait("window.led !== undefined");
+		const [url, target, features] = await b.evaluate<string[]>("window.led");
+		assert.match(url!, /^https:\/\/pi\.example\.test\/x\/badlogic\.desktop-apps\/phone#/);
+		assert.deepEqual([target, features], ["_blank", "noopener"]);
+		await b.wait(shown("[data-desktop-apps-open]"));
+		assert.equal(await b.evaluate('document.querySelector("[data-desktop-apps-open]").target'), "_blank");
+	});
+
+	it("its page shows nothing but a window of this Pi, whatever its address says", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		const window = `/at/w/${w.home}?app=badlogic.desktop-apps.window`;
+		for (const open of [
+			`https://elsewhere.example${window}`,
+			`//elsewhere.example${window}`,
+			"/",
+			"javascript:alert(1)",
+			"",
+		]) {
+			await w.page.open(`${PHONE_PAGE}/app/abcdefghijkl/?open=${encodeURIComponent(open)}`);
+			await b.wait(says("This link was used already or ran out"));
+			assert.equal(await b.evaluate('document.querySelector("iframe")'), null, open);
+		}
+	});
+
+	it("a browser someone else is signed in with is told so", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		const { path } = await linkOf("Plan");
+		const other = await person(w.server, { name: "Gus", in: [w.home], role: "editor" }, context);
+		const { token } = await w.server.host.root(
+			async (ctx) =>
+				(await ctx.get(SignIns, {})).issue(
+					{ person: other.person, name: "Gus", provider: "test", subject: "g", label: "g", kind: "browser" },
+					ctx,
+				),
+			context,
+		);
+		await b.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
+		await w.page.open(path);
+		await b.wait(says("Someone else is signed in here"));
+	});
+
+	for (const [name, agent, words] of [
+		["Firefox", "Mozilla/5.0 (Android 15; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0", "Go on in Chrome"],
+		["Samsung Internet", `${ANDROID} SamsungBrowser/29.0`, "Tap ☰ at the bottom right."],
+		['Chrome with "Desktop site" on', DESKTOP_SITE, "Tap ⋮ at the top right."],
+		["a page inside another app", ANDROID.replace("; K)", "; K; wv)"), "Go on in Chrome"],
+	] as const)
+		it(`${name} gets its own line`, async () => {
+			const b = await opened(PHONE, { isAndroid: true });
+			await b.call("Emulation.setUserAgentOverride", {
+				...{ userAgent: agent, acceptLanguage: "en-US" },
+				platform: agent === DESKTOP_SITE ? "Linux armv81" : "Linux x86_64",
+			});
+			// This browser has the event whatever it says it is; Firefox hasn't.
+			if (name === "Firefox")
+				await b.call("Page.addScriptToEvaluateOnNewDocument", {
+					source: "delete window.onbeforeinstallprompt; delete Window.prototype.onbeforeinstallprompt;",
+				});
+			const { path } = await linkOf("Plan");
+			await w.page.open(path);
+			await b.wait(says(words));
+			if (words !== "Go on in Chrome") return;
+			const other = await request(w, `${PHONE_PAGE}/data`, {
+				body: { token: path.split("#")[1], system: "android" },
+			});
+			assert.equal(other.status, 200, "the link is still good");
+		});
+});
+
 describe("the sheet", () => {
 	const READY = shown('[data-desktop-apps-computers="ready"]');
 	const openSheet = async (b: Browser, path: string) => {
 		await w.page.open(path);
 		await b.wait('location.pathname.startsWith("/w/")');
-		await b.wait(shown("[data-desktop-apps-install]"));
-		await b.settled("[data-desktop-apps-install]");
-		await b.click("[data-desktop-apps-install]");
+		await askInstall(b);
 		await b.wait(READY);
 		await b.settled("[data-desktop-apps-sheet]");
 	};
@@ -311,8 +526,8 @@ describe("the sheet", () => {
 	});
 
 	for (const [name, language, colorScheme, words] of [
-		["desktop-light", "en-US", "light", "Scan this with the iPhone's camera"],
-		["german-desktop-dark", "de-AT", "dark", "Scanne das mit der Kamera des iPhones"],
+		["desktop-light", "en-US", "light", "Scan this with the phone's camera"],
+		["german-desktop-dark", "de-AT", "dark", "Scanne das mit der Kamera des Handys"],
 	] as const)
 		it(`on a computer shows a QR code; the list has the app, how it is removed, and adds it again: ${name}`, async () => {
 			const b = await opened(DESKTOP, { isIphone: false, language, colorScheme });

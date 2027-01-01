@@ -11,7 +11,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { type PageWorld, pageWorld, saveTo, says, shot, shown } from "./page-world.ts";
+import { TabMenuActions } from "../tab-menu.ts";
+import { askInstall, type PageWorld, pageWorld, saveTo, says, shot, shown } from "./page-world.ts";
 import {
 	BY,
 	ICON,
@@ -46,13 +47,11 @@ async function opened(viewport: Viewport, options?: Parameters<typeof pageWorld>
 
 const READY = shown('[data-desktop-apps-computers="ready"]');
 
-/** Opens the sheet from the title bar of `path`. */
+/** Opens the sheet on `path`, by the command. */
 async function openSheet(b: Browser, path: string): Promise<void> {
 	await w.page.open(path);
 	await b.wait('location.pathname.startsWith("/w/")');
-	await b.wait(shown("[data-desktop-apps-install]"));
-	await b.settled("[data-desktop-apps-install]");
-	await b.click("[data-desktop-apps-install]");
+	await askInstall(b);
 	await b.wait(READY);
 	await b.settled("[data-desktop-apps-sheet]");
 }
@@ -309,7 +308,6 @@ describe("on a phone", () => {
 			await shot(w, `command-phone-${colorScheme}`);
 			await b.back();
 			await b.wait('document.querySelector("[data-desktop-apps-sheet]") === null');
-			await b.wait(shown("[data-desktop-apps-install]"));
 		});
 	}
 
@@ -438,27 +436,32 @@ describe("a session with things in it, on a phone", () => {
 	});
 });
 
-describe("the command menu", () => {
-	it("has Install as app for what the page shows", async () => {
+describe("where it is asked for", () => {
+	it("nowhere on an open page; in the thing's Settings, a row, for the thing they are of", async () => {
 		const b = await opened(DESKTOP);
 		const thing = await makeDocument(w, w.home, "Budget");
 		await w.page.open(`/at/w/${w.home}/t/${thing}`);
-		await b.wait(shown("[data-desktop-apps-install]"));
-		for (const type of ["keyDown", "keyUp"])
-			await b.call("Input.dispatchKeyEvent", {
-				type,
-				modifiers: 2,
-				key: "k",
-				code: "KeyK",
-				windowsVirtualKeyCode: 75,
-			});
-		await b.wait(`document.activeElement?.tagName === "INPUT"`);
-		await b.call("Input.insertText", { text: "install as" });
-		const option = `[...document.querySelectorAll("[role=option]")].find((each) => each.textContent.includes("Install as app"))`;
-		await b.wait(`${option} !== undefined`);
-		await b.enter();
+		await b.wait(says("Budget"));
+		await askInstall(b);
+		await b.wait(READY);
+		assert.equal(await nameOf(b), "Budget", "the command is for what the page shows");
+		assert.equal(await b.evaluate('document.querySelector("[data-title-bar] [data-desktop-apps-install]")'), null);
+		await w.page.open(`/at/w/${w.home}/t/${thing}/settings`);
+		await b.wait(shown(`[data-desktop-apps-install="${thing}"]`));
+		await b.settled("[data-desktop-apps-install]");
+		await shot(w, "settings-row");
+		await b.click("[data-desktop-apps-install]");
 		await b.wait(READY);
 		assert.equal(await nameOf(b), "Budget");
+	});
+
+	it("not in the Settings an app's own window shows", async () => {
+		const b = await opened(DESKTOP);
+		const thing = await makeDocument(w, w.home, "Budget");
+		await w.page.open(`/at/w/${w.home}/t/${thing}/-/~settings?app=badlogic.desktop-apps.window`);
+		await b.wait(shown("[data-things-settings]"));
+		await b.wait(says("People with access"));
+		assert.equal(await b.evaluate('document.querySelector("[data-desktop-apps-install]")'), null);
 	});
 });
 
@@ -486,6 +489,60 @@ describe("inside a session", () => {
 		await b.wait(shown('[data-desktop-apps-handed="installed"]'));
 		assert.match((await installedIn(pc.folder)).url, new RegExp(`/at/w/${session}\\?app=`));
 	});
+});
+
+/** Opens the menu of the tab named `title`: a right click on it, on a phone its row's ⋯ in the list of tabs. */
+async function tabMenu(b: Browser, isPhone: boolean, title: string): Promise<void> {
+	if (isPhone) {
+		await b.wait(shown("[data-pane-group-menu]"));
+		await b.settled("[data-pane-group-menu]");
+		await b.click("[data-pane-group-menu]");
+		const row = `[...document.querySelectorAll("[data-pane-menu] [data-pane-pick]")].find((each) => each.textContent.includes(${JSON.stringify(title)}))`;
+		await b.wait(`${row} !== undefined`);
+		await b.settled("[data-pane-menu]");
+		const pane = await b.evaluate<string>(`${row}.dataset.panePick`);
+		await b.click(`[data-tab-menu-open="${pane}"]`);
+		return;
+	}
+	const tab = `[...document.querySelectorAll("[data-pane-tab]")].find((each) => each.textContent.includes(${JSON.stringify(title)}))`;
+	await b.wait(`${tab} !== undefined`);
+	const [x, y] = await b.evaluate<[number, number]>(
+		`(() => { const r = ${tab}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+	);
+	for (const type of ["mousePressed", "mouseReleased"])
+		await b.call("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+}
+
+describe("a tab's own menu", () => {
+	const only = { skip: TabMenuActions === undefined ? "this Pi has no TabMenuActions yet: 1.12.0 doesn't" : false };
+	const ITEM = '[data-tab-action="badlogic.desktop-apps.install"]';
+
+	for (const [name, viewport] of [
+		["by a right click on a desktop", DESKTOP],
+		["by its row's menu on a phone", PHONE],
+	] as const)
+		it(`installs what that tab shows, not the one in use: ${name}`, only, async () => {
+			const b = await opened(viewport);
+			const session = await w.server.host.root(async (ctx) => {
+				const args = { workspace: w.home, name: "Errands", input: {}, by: BY };
+				return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace;
+			}, context);
+			const list = await makeDocument(w, session, "Shopping list");
+			const other = await makeDocument(w, session, "Another");
+			for (const thing of [list, other]) {
+				await w.page.open(`/at/w/${session}/-/~thing/${thing}?app=pi.coding.app`);
+				await b.wait(says(thing === list ? "Shopping list" : "Another"));
+			}
+			await tabMenu(b, viewport.phone, "Shopping list");
+			await b.wait(shown(ITEM));
+			await b.settled(ITEM);
+			await shot(w, `tab-menu-${viewport.phone ? "phone" : "desktop"}`);
+			await b.click(ITEM);
+			await b.wait(READY);
+			await b.settled("[data-desktop-apps-sheet]");
+			assert.equal(await nameOf(b), "Shopping list");
+			assert.equal(await b.evaluate(`document.querySelector('${ITEM}')`), null, "its menu is closed");
+		});
 });
 
 describe("the list", () => {

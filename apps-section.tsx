@@ -75,11 +75,11 @@ function Apps({ apps }: { readonly apps: HeldApps }) {
 	);
 }
 
-const SYSTEMS = ["windows", "macos", "phone", "ios"] as const;
+const SYSTEMS = ["windows", "macos", "phone", "ios", "android"] as const;
 
 /** What a computer or phone runs, as its row says it. */
 const NAMED = {
-	...{ windows: "Windows", macos: "macOS", phone: undefined, ios: "iPhone" },
+	...{ windows: "Windows", macos: "macOS", phone: undefined, ios: "iPhone", android: "Android" },
 } as const;
 
 /** How an app is removed on its computer, where the Pi doesn't reach. */
@@ -88,6 +88,7 @@ const HOW = {
 	macos: "howMac",
 	phone: "howPhone",
 	ios: "howIphone",
+	android: "howAndroid",
 } as const;
 
 /** How an app stands, and whether a new sign-in helps it. */

@@ -8,7 +8,7 @@ import { targetKey, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useLayoutEffect } from "react";
 import { WindowApp, windowPath } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { isIphone } from "./this-phone.ts";
+import { phoneHere } from "./this-phone.ts";
 import styles from "./window.module.css";
 import { appTargetOf, WindowHome } from "./window-home.ts";
 
@@ -47,7 +47,9 @@ function Cover({ isElsewhere }: { readonly isElsewhere: boolean }) {
 						<EmptyState.Title level={1}>{t(isGone ? "goneTitle" : "failedTitle")}</EmptyState.Title>
 						<EmptyState.Description>{page.kind === "failed" ? page.error : t("goneText")}</EmptyState.Description>
 						{isGone && !isElsewhere ? (
-							<EmptyState.Description>{t(isIphone() ? "goneRemovePhone" : "goneRemove")}</EmptyState.Description>
+							<EmptyState.Description>
+								{t(phoneHere() === undefined ? "goneRemove" : "goneRemovePhone")}
+							</EmptyState.Description>
 						) : null}
 					</EmptyState.Copy>
 					{isElsewhere && home !== null ? (

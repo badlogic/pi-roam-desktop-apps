@@ -203,8 +203,8 @@ without one only this device's own computer can be installed to (the sheet says 
 
 ## Phones
 
-An app on an iPhone or iPad is what Safari makes of a page with a web app manifest: no store, no file, no launcher. No page
-can add one or open the dialog for it, so the person's taps are part of the way.
+An app on a phone is what its browser makes of a page with a web app manifest: no store, no file, no launcher. On an
+iPhone no page can add one or open the dialog for it, so the person's taps are part of the way.
 
 1. The sheet (`download` with `phone`) makes the app and answers `<origin>/x/badlogic.desktop-apps/phone#<app>.<key>`: a QR code on
    a computer, a press on the phone. The key is good for an hour and once; it is in the fragment, which no browser sends.
@@ -227,7 +227,26 @@ can add one or open the dialog for it, so the person's taps are part of the way.
   link is read. A Pi that takes the request and never answers (a phone outside its VPN) left the app white, our notice below it.
   So the script puts `manifest-src 'none'` in the head before the link. The app was made from a manifest of its own and needs none.
 - **Zoom.** iOS zooms in on a small field and stays there. In an app `maximum-scale=1` stops that.
-- **Android** is not offered: at the Pi's own address Chrome opens Pi's installed app for every page of it.
+
+### Android
+
+The same page and key (`system: "android"`), and a manifest made on the phone. What differs:
+
+- **A scope of its own.** Chrome takes every address below an installed app's scope for a part of it, and installs nothing there. So
+  an app has id, scope and start below `/phone/app/<app>/`, and Pi's own app lives below `/pwa/` in a Pi newer than 1.12. An older one covers all
+  of the Pi: the page then says how to get around it. Whether the Pi has moved shows in `/pwa/…/page.css` being a stylesheet; whether
+  the app on that phone has, nothing tells.
+- **A frame.** An app opens `phoneShell`, which shows the window in a frame. Pi's page writes addresses of its own, and out of the
+  scope Chrome shows its bar. Only the window may be framed, and only by the Pi's own pages (`window-frame`). A reload makes the
+  frame anew where it was; the old one's steps in the history are gone over, or Back would do nothing for as many presses.
+- **The browser's sign-in.** Apps share Chrome's storage. Is it signed in as the app's person, the answer has no start, and the row goes:
+  nothing is left to end. What the app shows is in its address (`open`), so it needs no row. Is nobody signed in, it has a start and a
+  row, kept in the browser's storage and never in the manifest, which Google sees; once its person signs in there it gives both up
+  (`/phone/shared`). Is someone else signed in, the key stays good and the page says so: a browser has one sign-in.
+- **From Pi's own app** no link leads to the browser: Chrome keeps `_blank`, `intent:` and `googlechrome:` in the app. But a new window of
+  it has Chrome's menu, and that Add to Home screen, outside `/pwa/`. Chrome never prompts there.
+- **Other browsers.** Samsung Internet gets its own menu's words. Firefox and a page inside another app lead to Chrome, with the key
+  unused: Firefox's own Add to Home screen made only a link to the install page (tried with a certificate it didn't trust).
 
 ## Files on the person's computer
 

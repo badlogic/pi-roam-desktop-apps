@@ -1,17 +1,17 @@
-// Install as app on every page that shows a place or a thing: the title bar's button and the command, and the one sheet
-// they and the coding rail's menus open.
+// Install as app where a place or a thing shows: the command for what the page shows, the row in its Settings and its
+// Share, and the one sheet they and the coding rail's menus open.
 
-import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	ActionRow,
 	type Command,
 	DownloadIcon,
+	RowList,
 	useCommand,
 	useMessages,
-	useNarrowViewport,
 	usePageView,
 } from "@earendil-works/pi-roam/v1/web";
-import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { targetKey } from "@earendil-works/pi-roam/v1/web/kit";
 import { useSyncExternalStore } from "react";
 import type { Asked, InstallAsks } from "./asked.ts";
@@ -29,34 +29,37 @@ export const InstallCommand: Command = {
 
 /** The page's hold (see the file's head). */
 export function InstallHold({ asks }: { readonly asks: InstallAsks }) {
-	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const shown = useShown();
 	const asked = useSyncExternalStore(asks.subscribe, asks.now);
-	const open = shown === undefined ? undefined : () => asks.ask(shown);
-	useCommand(InstallCommand, open);
+	useCommand(InstallCommand, shown === undefined ? undefined : () => asks.ask(shown));
+	if (asked === undefined) return null;
+	return <InstallSheet asked={asked} key={targetKey(asked.target)} onClose={() => asks.ask(undefined)} />;
+}
+
+/** Install as app in a place's or a thing's Settings and in its Share; not in an installed app's own window. */
+export function InstallRow({
+	asks,
+	workspace,
+	thing,
+}: {
+	readonly asks: InstallAsks;
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+}) {
+	const { t } = useMessages(messages);
+	const page = usePageView();
+	if (page.kind === "app" && page.app.id === WindowApp) return null;
+	const target =
+		thing === undefined ? { kind: "workspace" as const, workspace } : { kind: "thing" as const, workspace, thing };
 	return (
-		<>
-			{open === undefined ? null : (
-				<TitleBarItem id={desktopAppsPlugin.id("install-item")}>
-					<Tooltip.Root disabled={narrow}>
-						<Tooltip.Trigger
-							render={<IconButton aria-label={t("install")} data-desktop-apps-install="" onClick={open} />}
-						>
-							<DownloadIcon />
-						</Tooltip.Trigger>
-						<Tooltip.Portal>
-							<Tooltip.Positioner>
-								<Tooltip.Popup>{t("install")}</Tooltip.Popup>
-							</Tooltip.Positioner>
-						</Tooltip.Portal>
-					</Tooltip.Root>
-				</TitleBarItem>
-			)}
-			{asked === undefined ? null : (
-				<InstallSheet asked={asked} key={targetKey(asked.target)} onClose={() => asks.ask(undefined)} />
-			)}
-		</>
+		<RowList>
+			<ActionRow
+				Icon={DownloadIcon}
+				data={{ "data-desktop-apps-install": thing ?? workspace }}
+				label={t("install")}
+				onChoose={() => asks.ask({ target })}
+			/>
+		</RowList>
 	);
 }
 

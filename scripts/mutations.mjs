@@ -1,8 +1,13 @@
 // Breaks the plugin's rules one by one, each in a copy of the plugin, and sees the test that proves the rule fail:
 //
-//     node scripts/mutations.mjs [<part of a rule's name>]
+//     node scripts/mutations.mjs [<part of a rule's name>]        SHARD=1/2: every second rule, for two at once
 //
-// A rule that "SURVIVED" is not proved by its test. Each `find` has to be in its file exactly once.
+// - "caught": a test said that something is wrong.
+// - "waited": tests only ran out of time, which a slow machine does as well; the same tests passed unbroken right after.
+// - "no result": they ran out of time unbroken too, or the file didn't run at all.
+// - "SURVIVED": not proved by its test.
+//
+// Each `find` has to be in its file exactly once.
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -188,7 +193,7 @@ const RULES = [
 		"who reads the folders there counts",
 		"computer-users.ts",
 		"for (const each of persons) found.add(each);",
-		"",
+		"void persons;",
 		"computer-users",
 	],
 	[
@@ -505,7 +510,6 @@ const RULES = [
 	],
 	["a phone's key is used up", "store.ts", 'fetched: true, keyHash: "", keyUntil: NO_TIME', "fetched: true", "phone"],
 	["a phone's link is good for an hour", "sign-in.ts", "phone: HOUR_MS }", "phone: DAY_MS }", "phone"],
-	["a phone's start is another secret than its link's", "phone.ts", "start = made.secret;", "", "phone"],
 	[
 		"a phone's start that ran out brings nothing",
 		"store.ts",
@@ -534,13 +538,6 @@ const RULES = [
 		"!isPhone(app.system)",
 		"phone",
 	],
-	[
-		"a phone's answer is kept nowhere",
-		"phone.ts",
-		"\t\t},\n\t\theaders: NO_STORE,\n\t};",
-		'\t\t},\n\t\theaders: { "Cache-Control": "max-age=60" },\n\t};',
-		"phone",
-	],
 	["the phone's page is in no frame", "phone.ts", "\"frame-ancestors 'none'\",", "", "phone"],
 	[
 		"an app's new sign-in is not one from before",
@@ -548,14 +545,6 @@ const RULES = [
 		"createdAt <= at && signIn !== made",
 		"createdAt <= at",
 		"phone",
-	],
-	["the link's key leaves the address", "phone-page.ts", 'history.replaceState(null, "", path);', "", "phone-page"],
-	[
-		"a phone's page asks nothing elsewhere",
-		"phone-page.ts",
-		"if (!isIphone) return say(t.phoneOnly, t.phoneOnlyText);",
-		"",
-		"phone-page",
 	],
 	[
 		"a phone's page brings its start again after a reload",
@@ -608,35 +597,202 @@ const RULES = [
 		"",
 		"phone-page",
 	],
+	["a phone's app waits for no manifest", "signed-out.ts", "document.head.append(policy);", "", "phone-page"],
+	["the first release's store opens", "store.ts", "	bare: bool(),", "	bare: bool(),\n	more: str(),", "store"],
+	[
+		"Pi knows the provider before anything opens",
+		"server.ts",
+		"self.contribute(SignInProviders, desktopAppProvider);",
+		'contribute(host, "badlogic.desktop-apps.late", (own) => own.contribute(SignInProviders, desktopAppProvider));',
+		"sign-in",
+	],
+	[
+		"a phone's start is another secret than its link's",
+		"phone.ts",
+		"isOwn ? undefined : made.secret;",
+		"isOwn ? undefined : start;",
+		"phone",
+	],
+	[
+		"a phone's answer is kept nowhere",
+		"phone.ts",
+		'return { kind: "json", value, headers: NO_STORE };',
+		'return { kind: "json", value, headers: { "Cache-Control": "max-age=60" } };',
+		"phone",
+	],
+	[
+		"the link's key leaves the address",
+		"phone-page.ts",
+		'history.replaceState(null, "", isInPi ? "#" + token : path);',
+		"",
+		"phone-page",
+	],
+	[
+		"a phone's page asks nothing elsewhere",
+		"phone-page.ts",
+		"if (!isIphone && !isAndroid) return say(t.phoneOnly, t.phoneOnlyText);",
+		"",
+		"phone-page",
+	],
 	[
 		"a phone's app says how it is removed",
 		"window-guard.tsx",
-		'isIphone() ? "goneRemovePhone" : "goneRemove"',
+		'phoneHere() === undefined ? "goneRemove" : "goneRemovePhone"',
 		'"goneRemove"',
 		"phone-page",
 	],
 	[
-		"Pi's own app on a phone hands the page to Safari",
+		"Pi's own app on an iPhone hands the page to Safari",
 		"this-phone.ts",
-		'standalone === true ? url.replace(/^https:/, "x-safari-https:") : url',
+		'url.replace(/^https:/, "x-safari-https:")',
 		"url",
+		"phone-page",
+	],
+	[
+		"Pi's own app on Android opens the page in a new window",
+		"this-phone.ts",
+		'{ href: url, target: "_blank" }',
+		"{ href: url }",
 		"phone-page",
 	],
 	[
 		"the phone in the hand comes first",
 		"install-sheet.tsx",
-		"const isHere = isIphone();",
+		"const isHere = here !== undefined;",
 		"const isHere = false;",
 		"phone-page",
 	],
-	["a computer shows a QR code", "handed.tsx", "const isHere = isIphone();", "const isHere = true;", "phone-page"],
-	["a phone's app waits for no manifest", "signed-out.ts", "document.head.append(policy);", "", "phone-page"],
-	["the first release's store opens", "store.ts", "	bare: bool(),", "	bare: bool(),\n	more: str(),", "store"],
+	[
+		"a computer shows a QR code",
+		"handed.tsx",
+		"const isHere = phoneHere() !== undefined;",
+		"const isHere = true;",
+		"phone-page",
+	],
+	[
+		"an app on Android has no sign-in where its person has one",
+		"phone.ts",
+		'const isOwn = system === "android" && (await isThemself(app, ctx));',
+		"const isOwn = false;",
+		"phone",
+	],
+	[
+		"another app's sign-in is not its person's",
+		"phone.ts",
+		"me.person === person && (await signedInApp(ctx)) === undefined",
+		"me.person === person",
+		"phone",
+	],
+	["an app takes nobody's place in a browser", "phone.ts", "!isOwn && isOther(app, ctx)", "false", "phone"],
+	[
+		"only its person gives up an app's own sign-in",
+		"phone.ts",
+		"app === null || !(await isThemself(app, ctx))",
+		"app === null",
+		"phone",
+	],
+	[
+		"what is given up leaves no sign-in",
+		"phone.ts",
+		"await (await ctx.get(SignInFlow, {})).revokeIdentity({ provider: DESKTOP_APP, subject: app }, ctx);",
+		"",
+		"phone",
+	],
+	[
+		"only the window shows in a frame",
+		"phone.ts",
+		"if (!isFramed || isWindow) return response;",
+		"return response;",
+		"phone",
+	],
+	["only this Pi frames its window", "phone.ts", "framers: [\"'self'\"],", 'framers: ["https:"],', "phone"],
+	[
+		"an app on Android has a scope of its own",
+		"phone-page.ts",
+		"scope: own,",
+		'scope: location.origin + "/",',
+		"phone-page",
+	],
+	[
+		"no secret lies in Android's manifest",
+		"phone-page.ts",
+		"delete app.start;",
+		'app.open += "&start=" + app.start;',
+		"phone-page",
+	],
+	["one press installs on Android", "phone-page.ts", "shown.prompt();", "", "phone-page"],
+	[
+		"nothing offered gets the menu's steps",
+		"phone-page.ts",
+		"steps: isSamsung ? t.samsungSteps : t.chromeSteps,",
+		"",
+		"phone-page",
+	],
+	[
+		"an older Pi isn't taken for one that moved",
+		"phone-page.ts",
+		'headers.get("content-type")?.startsWith("text/css")',
+		"true",
+		"phone-page",
+	],
+	["a page inside another app leads to Chrome", "phone-page.ts", "/; wv\\\\)/.test(agent)", "false", "phone-page"],
+	[
+		"a reload of an app on Android keeps its place",
+		"phone-shell.ts",
+		"if (!steps) return frameAt(at);",
+		"return frameAt(open);",
+		"phone-page",
+	],
+	["a reload leaves no dead steps behind", "phone-shell.ts", "history.go(-steps);", "", "phone-page"],
+	[
+		"an app on Android shows only a window of this Pi",
+		"phone-shell.ts",
+		"url?.origin === location.origin && ",
+		"url && ",
+		"phone-page",
+	],
+	[
+		"no Install as app in an app's own window",
+		"install-hold.tsx",
+		'if (page.kind === "app" && page.app.id === WindowApp) return null;',
+		"",
+		"sheet",
+	],
+	["a phone is one with Desktop site on too", "phone-page.ts", "/Android|Linux armv8/", "/Android/", "phone-page"],
 ];
 
 const only = process.argv[2] ?? "";
-let survived = 0;
-for (const [name, file, find, replace, test] of RULES.filter(([name]) => name.includes(only))) {
+const [shard, shards] = (process.env.SHARD ?? "1/1").split("/").map(Number);
+const count = { caught: 0, waited: 0, "no result": 0, SURVIVED: 0 };
+
+/** Runs `test` in `copy`, or only its tests `names`: each test that failed, and whether it only ran out of time. */
+function run(copy, test, names = []) {
+	const patterns = names.map((name) => `--test-name-pattern=${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+	const args = ["--disable-warning=ExperimentalWarning", "--import", "@earendil-works/pi-roam/v1/testing/register"];
+	const ran = spawnSync(
+		process.execPath,
+		[...args, "--test", "--test-timeout=30000", ...patterns, `test/${test}.test.ts`],
+		{ cwd: copy, encoding: "utf8", timeout: 600_000, killSignal: "SIGKILL" },
+	);
+	// What failed comes once more at the end, each with why.
+	const [, failing = ""] = ran.stdout.split("✖ failing tests:");
+	const failed = failing
+		.split(/^test at /m)
+		.slice(1)
+		.map((each) => ({
+			name: /^✖ (.*) \([\d.]+ms\)$/m.exec(each)?.[1] ?? "?",
+			isLate: /test timed out after|Promise resolution is still pending/.test(each),
+			isAsserted: each.includes("AssertionError"),
+		}));
+	// A whole file that failed says something only by an assertion (its last check, that nothing was reported): else it
+	// didn't run.
+	const said = failed.filter(({ name, isAsserted }) => isAsserted || !name.endsWith(".test.ts"));
+	return { failed: said, isBroken: ran.status !== 0 && said.length === 0 };
+}
+
+for (const [name, file, find, replace, test] of RULES.filter(
+	([name], at) => name.includes(only) && at % shards === shard - 1,
+)) {
 	const copy = mkdtempSync(join(tmpdir(), "desktop-apps-mutation-"));
 	for (const entry of readdirSync(root))
 		if (/\.(ts|tsx|css|json|md)$/.test(entry)) cpSync(join(root, entry), join(copy, entry));
@@ -648,17 +804,21 @@ for (const [name, file, find, replace, test] of RULES.filter(([name]) => name.in
 		join(copy, file),
 		source.replace(find, () => replace),
 	);
-	const args = ["--disable-warning=ExperimentalWarning", "--import", "@earendil-works/pi-roam/v1/testing/register"];
-	const ran = spawnSync(process.execPath, [...args, "--test", "--test-timeout=15000", `test/${test}.test.ts`], {
-		cwd: copy,
-		encoding: "utf8",
-		timeout: 180_000,
-		killSignal: "SIGKILL",
-	});
-	const failed = [...ran.stdout.matchAll(/^\s*✖ (.*) \([\d.]+ms\)$/gm)].map(([, title]) => title);
-	const isCaught = failed.length > 0;
-	if (!isCaught) survived++;
-	console.log(`${isCaught ? "caught  " : "SURVIVED"} ${name}${isCaught ? `: ${failed[0]}` : ""}`);
+	const { failed, isBroken } = run(copy, test);
+	const said = failed.find(({ isLate }) => !isLate);
+	let result = failed.length === 0 && !isBroken ? "SURVIVED" : said ? "caught" : "no result";
+	if (result === "no result" && !isBroken) {
+		writeFileSync(join(copy, file), source);
+		const again = run(
+			copy,
+			test,
+			failed.map(({ name }) => name),
+		);
+		if (again.failed.length === 0 && !again.isBroken) result = "waited";
+	}
+	count[result]++;
+	console.log(`${result.padEnd(9)} ${name}${failed.length > 0 ? `: ${(said ?? failed[0]).name}` : ""}`);
 	rmSync(copy, { recursive: true, force: true });
 }
-process.exitCode = survived === 0 ? 0 : 1;
+console.log(JSON.stringify(count));
+process.exitCode = count.SURVIVED + count["no result"] === 0 ? 0 : 1;
