@@ -28,7 +28,7 @@ const OLD_PI: { readonly en: OldPi; readonly de: OldPi } = {
 		copy: "Copy the link below.",
 		remove: "Remove Pi's icon: hold it, App info, Uninstall. If Android asks about its data, keep it.",
 		paste: "Open Chrome and paste the link into the address bar.",
-		addPi: "There: Your settings, Add to home screen.",
+		addPi: "Tap your circle at the top right, then Add to home screen.",
 		install: "Go back. Then again: Install as app, Home screen.",
 		installThere: "Go back and open what becomes the app. There: Install as app, Home screen.",
 		installFirst: "There: Install as app, Home screen.",
@@ -42,7 +42,7 @@ const OLD_PI: { readonly en: OldPi; readonly de: OldPi } = {
 		remove:
 			"Entferne das Symbol von Pi: gedrückt halten, „App-Info“, „Deinstallieren“. Fragt Android nach den Daten, behalte sie.",
 		paste: "Öffne Chrome und füge den Link in die Adresszeile ein.",
-		addPi: "Dort: „Deine Einstellungen“, „Zum Home-Bildschirm hinzufügen“.",
+		addPi: "Tippe oben rechts auf deinen Kreis, dann auf „Zum Home-Bildschirm hinzufügen“.",
 		install: "Geh zurück. Dann noch einmal: „Als App installieren“, „Home-Bildschirm“.",
 		installThere: "Geh zurück und öffne, was zur App wird. Dort: „Als App installieren“, „Home-Bildschirm“.",
 		installFirst: "Dort: „Als App installieren“, „Home-Bildschirm“.",

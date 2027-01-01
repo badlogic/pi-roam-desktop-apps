@@ -290,14 +290,17 @@ describe("in a Pi app from before its move", () => {
 			"en-US",
 			"light",
 			"Pi's app on this phone is an old one",
-			["Your settings, Add to home screen", "Then add Pi again"],
+			["Tap your circle at the top right, then Add to home screen", "Then add Pi again"],
 		],
 		[
 			"german-dark",
 			"de-AT",
 			"dark",
 			"Die App von Pi auf diesem Handy ist eine alte",
-			["„Deine Einstellungen“, „Zum Home-Bildschirm hinzufügen“", "Füge danach Pi wieder hinzu"],
+			[
+				"Tippe oben rechts auf deinen Kreis, dann auf „Zum Home-Bildschirm hinzufügen“",
+				"Füge danach Pi wieder hinzu",
+			],
 		],
 	] as const) {
 		it(`the sheet says the whole way, and opens nothing: ${name}`, async () => {
