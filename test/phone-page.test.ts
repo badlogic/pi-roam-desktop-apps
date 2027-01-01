@@ -109,6 +109,16 @@ describe("the page that puts an app on the home screen", () => {
 			await shot(w, `phone-page-small-${name}`);
 			const end = await b.evaluate<number>('document.querySelector("#steps").getBoundingClientRect().bottom');
 			assert.ok(end <= 255, `every step is above the Share sheet: they end at ${end}`);
+			// An iPad mini: there the sheet hangs at the right, from 350 points on.
+			await b.call("Emulation.setDeviceMetricsOverride", {
+				width: 744,
+				height: 1000,
+				deviceScaleFactor: 2,
+				mobile: true,
+			});
+			await b.settled("#steps");
+			const right = await b.evaluate<number>('document.querySelector("main").getBoundingClientRect().right');
+			assert.ok(right <= 350, `the steps are beside the sheet on an iPad: they end at ${right}`);
 			const secret = path.split(".").at(-1)!;
 			assert.equal(
 				await b.evaluate("location.href"),
@@ -514,6 +524,20 @@ describe("on Android", () => {
 		assert.deepEqual([target, features], ["_blank", "noopener"]);
 		await b.wait(shown("[data-desktop-apps-open]"));
 		assert.equal(await b.evaluate('document.querySelector("[data-desktop-apps-open]").target'), "_blank");
+	});
+
+	it("in Radius's frame the sheet opens the page in a new tab, as no page at the Pi's own address stands in it", async () => {
+		const b = await opened(PHONE, { isAndroid: true });
+		await w.page.open(`/at/w/${w.home}`);
+		await askInstall(b);
+		await b.wait(shown("[data-desktop-apps-here]"));
+		await b.settled("[data-desktop-apps-sheet]");
+		await b.evaluate("window.parent = {}; window.open = (...args) => { window.led = args; return null; };");
+		await b.click("[data-desktop-apps-here]");
+		await b.wait("window.led !== undefined");
+		const [url, target] = await b.evaluate<string[]>("window.led");
+		assert.match(url!, /^https:\/\/pi\.example\.test\/x\/badlogic\.desktop-apps\/phone#/);
+		assert.equal(target, "_blank");
 	});
 
 	it("its page shows nothing but a window of this Pi, whatever its address says", async () => {

@@ -241,6 +241,8 @@ body.high { place-items: start; }
 .high h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .high p, .high ol { margin-block-start: var(--semantic-dimension-space-gap-x-small); }
 .high li { padding-block: 0.125rem; }
+/* On an iPad the sheet hangs at the right, on the smallest from 350 points on. */
+@media (min-width: 40rem) { .high main { inline-size: 21rem; } }
 [hidden] { display: none; }
 button {
 	margin-block-start: var(--semantic-dimension-space-gap-medium);

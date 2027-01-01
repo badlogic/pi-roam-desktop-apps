@@ -132,9 +132,9 @@ const en = {
 	phoneLine: "It works once, within an hour, and the app signs in as you. Don't pass it on.",
 	newLink: "New link",
 	othersCant:
-		"This Pi has no address of its own yet, so no other computer can open it. Add a host name under Public address first.",
+		"This Pi has no address of its own yet, so no other computer or phone can open it. Its owner can add a host name: Global settings, Public address.",
 	noAddress:
-		"This Pi has no address of its own that this computer reaches. Add a host name under Public address in Global settings first.",
+		"This Pi has no address of its own that this computer reaches. Its owner can add a host name: Global settings, Public address.",
 
 	installing: (computer: string) => `Installing on ${computer}…`,
 	preparing: "Getting it ready…",
@@ -295,9 +295,9 @@ const de: typeof en = {
 	phoneLine: "Er geht einmal, innerhalb einer Stunde, und die App meldet sich als du an. Gib ihn nicht weiter.",
 	newLink: "Neuer Link",
 	othersCant:
-		"Dieser Pi hat noch keine eigene Adresse, also kann ihn kein anderer Computer öffnen. Trage zuerst unter „Öffentliche Adresse“ einen Hostnamen ein.",
+		"Dieser Pi hat noch keine eigene Adresse, also kann ihn kein anderer Computer und kein Handy öffnen. Wem der Pi gehört, kann einen Hostnamen eintragen: Globale Einstellungen, „Öffentliche Adresse“.",
 	noAddress:
-		"Dieser Pi hat keine eigene Adresse, die dieser Computer erreicht. Trage zuerst in den globalen Einstellungen unter „Öffentliche Adresse“ einen Hostnamen ein.",
+		"Dieser Pi hat keine eigene Adresse, die dieser Computer erreicht. Wem der Pi gehört, kann einen Hostnamen eintragen: Globale Einstellungen, „Öffentliche Adresse“.",
 
 	installing: (computer) => `Wird auf ${computer} installiert…`,
 	preparing: "Wird vorbereitet…",

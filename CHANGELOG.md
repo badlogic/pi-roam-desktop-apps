@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- On a phone that shows the Pi through Radius, **Home screen** opens the install page in a new tab. It opened in Radius's frame,
+  where the browser showed nothing.
+- A Pi without an address of its own says that its owner can add one, as someone a thing is shared with can't.
 - A widget that draws on a canvas no longer stays blank in an app on a phone: one that takes its size once, as it starts,
   hears of it again once it has loaded.
 

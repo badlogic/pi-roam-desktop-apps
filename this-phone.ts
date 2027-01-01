@@ -43,9 +43,11 @@ export function hasMoved(): Promise<boolean> {
 /**
  * Where link `url` leads on this phone, and in which window. Only a browser puts a page on the home screen: Pi opened
  * from an iPhone's home screen hands it on to Safari, which takes no question. On Android no link leaves an app, but in a
- * new window of it Chrome has its menu, and with it Add to Home screen.
+ * new window of it Chrome has its menu, and with it Add to Home screen. Radius shows a Pi in a frame, which our page at
+ * the Pi's own address may not stand in, and which leads nowhere but to a new tab.
  */
 export function addressHere(url: string): { readonly href: string; readonly target?: "_blank" } {
+	if (window.parent !== window) return { href: url, target: "_blank" };
 	if (!isApp()) return { href: url };
 	if (phoneHere() === "ios") return { href: url.replace(/^https:/, "x-safari-https:") };
 	return { href: url, target: "_blank" };
