@@ -28,7 +28,7 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
-import { isConfiguration, ThingPages, useDialog, useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
+import { ThingPages, useDialog, useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { cleanName, NAME_MAX } from "./app-name.ts";
 import { APPS_SECTION } from "./apps-section.tsx";
@@ -46,6 +46,7 @@ import { PhoneIcon } from "./phone-icon.tsx";
 import { phoneHere } from "./this-phone.ts";
 import { type HeldApps, useComputers } from "./use-computers.ts";
 import { appTargetOf } from "./window-home.ts";
+import { isWorthWindow } from "./worth-window.ts";
 
 const APPS = ["apps"] as const;
 
@@ -95,8 +96,7 @@ function What({ apps, asked, close }: { readonly apps: HeldApps; readonly asked:
 		};
 		if (target.kind === "thing" || kind !== SessionWorkspace.name || inside.kind !== "ready") return [own];
 		const things = inside.rows.flatMap((row): Choice[] => {
-			const page = pages?.get(row.kind)?.value;
-			if (!row.letIn || page === undefined || page.views.length === 0 || isConfiguration(page)) return [];
+			if (!row.letIn || !isWorthWindow(pages, row.kind)) return [];
 			return [
 				{
 					target: { workspace: target.workspace, thing: row.thing },

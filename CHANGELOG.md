@@ -2,6 +2,11 @@
 
 ## [0.2.4]
 
+### Changed
+
+- **Install as app** is offered only for what has something to open: widgets, boards, documents and what plugins show. A
+  machine, an MCP server, a model provider or a set of tools has its settings alone.
+
 ### Fixed
 
 - A widget that draws on a canvas no longer stays blank in an app on a phone: one that takes its size once, as it starts,

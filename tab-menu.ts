@@ -7,7 +7,11 @@ import type { ComponentType } from "react";
 import type { Asked } from "./asked.ts";
 
 /** What a tab shows: a part (Files, a terminal) has no target. */
-type TabShows = { readonly kind: "thing" | "workspace" | "part"; readonly target: Asked["target"] | undefined };
+type TabShows = {
+	readonly kind: "thing" | "workspace" | "part";
+	readonly target: Asked["target"] | undefined;
+	readonly thingKind?: string;
+};
 
 /** An item of a tab's menu, what is used of it. */
 export type TabMenuAction = {

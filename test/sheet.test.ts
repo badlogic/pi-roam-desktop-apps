@@ -8,7 +8,8 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import * as layout from "@earendil-works/pi-roam/v1/web/layout";
@@ -493,6 +494,59 @@ describe("where it is asked for", () => {
 		await b.wait(shown("[data-things-settings]"));
 		await b.wait(says("People with access"));
 		assert.equal(await b.evaluate('document.querySelector("[data-desktop-apps-install]")'), null);
+	});
+});
+
+describe("which things it is offered for", () => {
+	it("those with a view to open, not what sets up how others work: in the sidebar and the command menu", async () => {
+		const b = await opened(DESKTOP);
+		const plan = await makeDocument(w, w.home, "Plan");
+		const rules = await w.server.host.root(
+			async (ctx) =>
+				makeThing(
+					await ctx.get(Things, {}),
+					InstructionsKind,
+					{ workspace: w.home, name: "House rules", input: { text: "Be brief." }, by: BY },
+					ctx,
+				),
+			context,
+		);
+		const item = '[data-coding-action="badlogic.desktop-apps.install"]';
+		for (const [thing, isOffered] of [
+			[plan, true],
+			[rules.thing, false],
+		] as const) {
+			await w.page.open(`/at/w/${w.home}?app=pi.coding.app`);
+			const row = `[data-coding-thing="${thing}"]`;
+			// Settings things show once the switch below the sidebar says all.
+			const all = `(() => { const at = document.querySelector("[data-coding-things-switch]"); if (at?.dataset.codingThingsSwitch === "all") return true; at?.click(); return false; })()`;
+			await b.wait(all);
+			await b.wait(shown(row));
+			await b.settled(row);
+			await b.evaluate(`document.querySelector('${row}').parentElement.querySelector("[data-coding-more]").click()`);
+			await b.wait(shown("[data-coding-action]"));
+			await b.settled("[data-coding-action]");
+			await shot(w, `offered-${isOffered}`);
+			assert.equal(await b.evaluate(`document.querySelector('${item}') !== null`), isOffered);
+		}
+		await w.page.open(`/at/w/${w.home}/t/${rules.thing}/settings`);
+		await b.wait(says("House rules"));
+		for (const type of ["keyDown", "keyUp"])
+			await b.call("Input.dispatchKeyEvent", {
+				...{ type, modifiers: 2, key: "k", code: "KeyK", windowsVirtualKeyCode: 75 },
+			});
+		await b.wait('document.activeElement?.tagName === "INPUT"');
+		await b.call("Input.insertText", { text: "Open settings" });
+		await b.wait(
+			`[...document.querySelectorAll("[role=option]")].some((each) => each.textContent.includes("Open settings"))`,
+		);
+		await b.evaluate("document.activeElement.select()");
+		await b.call("Input.insertText", { text: "Install as" });
+		await b.wait(
+			`![...document.querySelectorAll("[role=option]")].some((each) => each.textContent.includes("Open settings"))`,
+		);
+		const found = `[...document.querySelectorAll("[role=option]")].some((each) => each.textContent.trim() === "Install as app")`;
+		assert.equal(await b.evaluate(found), false);
 	});
 });
 

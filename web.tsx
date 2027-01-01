@@ -66,7 +66,8 @@ export default defineFacet((_host, self) => {
 				title: messages.message("install"),
 				order: 75,
 				icon: DownloadIcon,
-				appliesTo: ({ target }) => target !== undefined,
+				appliesTo: ({ target, thingKind }) =>
+					target !== undefined && (target.kind === "workspace" || asks.offers(thingKind ?? "")),
 				// As in the rail: the menu and every sheet with it close once this answered.
 				run: async ({ target }) => {
 					if (target !== undefined) setTimeout(() => asks.ask({ target }));
@@ -79,7 +80,8 @@ export default defineFacet((_host, self) => {
 			title: messages.message("install"),
 			order: 75,
 			icon: DownloadIcon,
-			appliesTo: (row) => (row.kind === "thing" ? row.letIn : row.presence.kind === "present"),
+			appliesTo: (row) =>
+				row.kind === "thing" ? row.letIn && asks.offers(row.thingKind) : row.presence.kind === "present",
 			run: async (row) => {
 				const { workspace } = row;
 				const target =
