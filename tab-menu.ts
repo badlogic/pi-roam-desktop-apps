@@ -1,12 +1,10 @@
-// Install as app in the menu of a tab, for the thing or place the tab shows. The registry of a tab's menu items is newer
-// than Pi Roam 1.12.0: by the namespace its name is just missing there, where an import by name would fail the build and
-// a registry named here would be reported as nobody's.
+// Install as app in the menu of a tab, for the thing or place the tab shows. The registry of a tab's menu items came after
+// Pi Roam 1.12.0, whose contracts this plugin is built with: it is named here as the page layout serves it since.
 
-import type { MessageData } from "@earendil-works/pi-roam/v1";
-import * as layout from "@earendil-works/pi-roam/v1/web/layout";
+import { type MessageData, plugin } from "@earendil-works/pi-roam/v1";
+import * as web from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
 import type { Asked } from "./asked.ts";
-import type { desktopAppsPlugin } from "./plugin.ts";
 
 /** What a tab shows: a part (Files, a terminal) has no target. */
 type TabShows = { readonly kind: "thing" | "workspace" | "part"; readonly target: Asked["target"] | undefined };
@@ -21,9 +19,13 @@ export type TabMenuAction = {
 	readonly run: (tab: TabShows) => Promise<void>;
 };
 
-/** The registry, where this Pi has it. */
-export const { TabMenuActions } = layout as {
-	readonly TabMenuActions?: ReturnType<
-		typeof desktopAppsPlugin.registry<readonly TabMenuAction[], readonly TabMenuAction[]>
-	>;
-};
+/**
+ * The registry, where this Pi has it. It came with `currentAddress`, which is the running Pi's whatever contracts this is
+ * built with; on a Pi without them the registry would be reported as nobody's.
+ */
+export const TabMenuActions =
+	"currentAddress" in web
+		? plugin("pi.layout").registry<readonly TabMenuAction[], readonly TabMenuAction[]>("tab-menu-actions", {
+				version: 1,
+			})
+		: undefined;

@@ -8,6 +8,11 @@
   menu of a tab, the menu of a row in the sidebar, and Search. In Pi 1.12, which has no menu of a tab, the row stays.
 - The steps for an old Pi app on Android lead to the thing itself and say where **Install as app** is there.
 
+### Fixed
+
+- **Install as app** stays in a tab's own menu on Pi Roam 1.13, which builds this plugin with the contracts of the 1.12 it was
+  written for.
+
 ## [0.2.2]
 
 ### Fixed

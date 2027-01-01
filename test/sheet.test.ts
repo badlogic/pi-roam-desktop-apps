@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Browser, DESKTOP, PHONE, person, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import * as layout from "@earendil-works/pi-roam/v1/web/layout";
 import { TabMenuActions } from "../tab-menu.ts";
 import { askInstall, type PageWorld, pageWorld, saveTo, says, shot, shown } from "./page-world.ts";
 import {
@@ -437,6 +438,11 @@ describe("a session with things in it, on a phone", () => {
 });
 
 describe("where it is asked for", () => {
+	it("in the menu of a tab exactly where this Pi has one, whatever contracts the plugin is built with", async () => {
+		await opened(DESKTOP);
+		assert.equal(TabMenuActions !== undefined, "TabMenuActions" in layout);
+	});
+
 	const ROW = 'document.querySelector("[data-desktop-apps-install]")';
 
 	it("nowhere on an open page, nor in Share and Settings where a tab has a menu", async () => {
