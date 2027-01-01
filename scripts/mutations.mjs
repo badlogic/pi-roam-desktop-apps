@@ -759,6 +759,41 @@ const RULES = [
 		"sheet",
 	],
 	["a phone is one with Desktop site on too", "phone-page.ts", "/Android|Linux armv8/", "/Android/", "phone-page"],
+	[
+		"an old Pi app is known by the mark it lacks",
+		"this-phone.ts",
+		"return !(await caches.has(PI_MOVED_MARK).catch(() => false));",
+		"return false;",
+		"phone-page",
+	],
+	[
+		"a newer Pi app's new window is no old one",
+		"this-phone.ts",
+		"return !(await caches.has(PI_MOVED_MARK).catch(() => false));",
+		"return true;",
+		"phone-page",
+	],
+	[
+		"the install page knows an old Pi app too",
+		"phone-page.ts",
+		"if (isApp && !isInPi && !(await caches",
+		"if (false && !(await caches",
+		"phone-page",
+	],
+	[
+		"where the Pi hasn't moved this app goes first",
+		"old-pi-app.tsx",
+		"moved === false ?",
+		"moved === undefined ?",
+		"phone-page",
+	],
+	[
+		"an app on an iPhone leads to Safari",
+		"phone-page.ts",
+		"if (navigator.standalone) return",
+		"if (false) return",
+		"phone-page",
+	],
 ];
 
 const only = process.argv[2] ?? "";

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1]
+
+### Fixed
+
+- In a Pi app that was on an Android phone before Pi moved to `/pwa/`, **Install as app** says right away that it is an old
+  one and how to go on, step by step, with a link to take along. It used to open a page whose steps named a menu that
+  isn't there.
+- On an iPhone, an install page opened inside an app leads to Safari: an app's window has no Share button.
+
 ## [0.2.0]
 
 ### Added

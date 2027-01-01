@@ -150,3 +150,18 @@
 	inline-size: min(100%, 14rem);
 	margin-inline-start: var(--semantic-dimension-space-padding-small);
 }
+
+.oldPi {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.steps {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding-inline-start: 1.5rem;
+}

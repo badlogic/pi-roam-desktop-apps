@@ -3,6 +3,54 @@
 import { formatTime } from "@earendil-works/pi-roam/v1";
 import { desktopAppsPlugin } from "./plugin.ts";
 
+/**
+ * What to do where the phone's Pi app is an old one (`isOldPiApp`), in the sheet and on the install page alike, in the
+ * order of what is on the screen. The link comes first: with its icon goes the window that has it.
+ */
+type OldPi = Record<
+	| "title"
+	| "text"
+	| "copy"
+	| "remove"
+	| "paste"
+	| "addPi"
+	| "install"
+	| "installThere"
+	| "installFirst"
+	| "installHere"
+	| "piAfter",
+	string
+>;
+const OLD_PI: { readonly en: OldPi; readonly de: OldPi } = {
+	en: {
+		title: "Pi's app on this phone is an old one",
+		text: "No other app of your Pi can be installed beside it. Add Pi again, then this one:",
+		copy: "Copy the link below.",
+		remove: "Remove Pi's icon: hold it, App info, Uninstall. If Android asks about its data, keep it.",
+		paste: "Open Chrome and paste the link into the address bar.",
+		addPi: "There: Your settings, Add to home screen.",
+		install: "Go back. Then again: Install as app, Home screen.",
+		installThere: "Go back and open what becomes the app. There: Install as app, Home screen.",
+		installFirst: "There: Install as app, Home screen.",
+		installHere: "There: Install.",
+		piAfter: "Then add Pi again: Chrome's ⋮, Add to Home screen.",
+	},
+	de: {
+		title: "Die App von Pi auf diesem Handy ist eine alte",
+		text: "Neben ihr lässt sich keine andere App deines Pi installieren. Füge Pi neu hinzu, dann diese:",
+		copy: "Kopiere den Link unten.",
+		remove:
+			"Entferne das Symbol von Pi: gedrückt halten, „App-Info“, „Deinstallieren“. Fragt Android nach den Daten, behalte sie.",
+		paste: "Öffne Chrome und füge den Link in die Adresszeile ein.",
+		addPi: "Dort: „Deine Einstellungen“, „Zum Home-Bildschirm hinzufügen“.",
+		install: "Geh zurück. Dann noch einmal: „Als App installieren“, „Home-Bildschirm“.",
+		installThere: "Geh zurück und öffne, was zur App wird. Dort: „Als App installieren“, „Home-Bildschirm“.",
+		installFirst: "Dort: „Als App installieren“, „Home-Bildschirm“.",
+		installHere: "Dort: „Installieren“.",
+		piAfter: "Füge danach Pi wieder hinzu: in Chrome ⋮, „Zum Startbildschirm hinzufügen“.",
+	},
+};
+
 const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 
 /** "Ann, Ben and 2 more people", or the number alone when nobody can be named. */
@@ -65,6 +113,15 @@ const en = {
 	homeScreen: "Home screen",
 	thisIphoneLine: "In Safari: Share, Add to Home Screen.",
 	thisAndroidLine: "Opens the page that installs it.",
+	oldPiTitle: OLD_PI.en.title,
+	oldPiText: OLD_PI.en.text,
+	oldPiCopy: OLD_PI.en.copy,
+	oldPiRemove: OLD_PI.en.remove,
+	oldPiPaste: OLD_PI.en.paste,
+	oldPiAddPi: OLD_PI.en.addPi,
+	oldPiInstall: OLD_PI.en.install,
+	oldPiInstallFirst: OLD_PI.en.installFirst,
+	oldPiPiAfter: OLD_PI.en.piAfter,
 	phoneScan: "Scan this with the phone's camera",
 	phoneCode: "The app's link as a QR code",
 	phoneHere: "The app's page opens",
@@ -219,6 +276,15 @@ const de: typeof en = {
 	homeScreen: "Home-Bildschirm",
 	thisIphoneLine: "In Safari: Teilen, Zum Home-Bildschirm.",
 	thisAndroidLine: "Öffnet die Seite, die sie installiert.",
+	oldPiTitle: OLD_PI.de.title,
+	oldPiText: OLD_PI.de.text,
+	oldPiCopy: OLD_PI.de.copy,
+	oldPiRemove: OLD_PI.de.remove,
+	oldPiPaste: OLD_PI.de.paste,
+	oldPiAddPi: OLD_PI.de.addPi,
+	oldPiInstall: OLD_PI.de.install,
+	oldPiInstallFirst: OLD_PI.de.installFirst,
+	oldPiPiAfter: OLD_PI.de.piAfter,
 	phoneScan: "Scanne das mit der Kamera des Handys",
 	phoneCode: "Der Link der App als QR-Code",
 	phoneHere: "Die Seite der App geht auf",
@@ -380,6 +446,12 @@ export const PHONE_TEXTS = {
 		looking: "Asking the browser…",
 		leaveApp: "Go on in a window of its own",
 		goOn: "Open it",
+		oldPi: OLD_PI.en,
+		copyLink: "Copy link",
+		copied: "Copied",
+		leaveIphone: "Go on in Safari",
+		leaveIphoneText: "Only Safari can add an app, and this is one.",
+		openSafari: "Open Safari",
 		useChrome: "Go on in Chrome",
 		useChromeText: "This browser can't install it as an app. The link is still good.",
 		openChrome: "Open Chrome",
@@ -424,6 +496,12 @@ export const PHONE_TEXTS = {
 		looking: "Der Browser wird gefragt…",
 		leaveApp: "Weiter in einem eigenen Fenster",
 		goOn: "Öffnen",
+		oldPi: OLD_PI.de,
+		copyLink: "Link kopieren",
+		copied: "Kopiert",
+		leaveIphone: "Weiter in Safari",
+		leaveIphoneText: "Nur Safari kann eine App hinzufügen, und das hier ist eine.",
+		openSafari: "Safari öffnen",
 		useChrome: "Weiter in Chrome",
 		useChromeText: "Dieser Browser kann sie nicht als App installieren. Der Link ist noch gültig.",
 		openChrome: "Chrome öffnen",

@@ -243,14 +243,14 @@ describe("an app on the home screen", () => {
 	it("doesn't zoom in on a field from the home screen; says how it is removed when its thing is gone", async () => {
 		const b = await opened(PHONE, { language: "de-AT" });
 		await b.call("Page.addScriptToEvaluateOnNewDocument", {
-			source: "Object.defineProperty(navigator, 'standalone', { value: true });",
-		});
-		await b.call("Page.addScriptToEvaluateOnNewDocument", {
 			source:
 				'document.addEventListener("securitypolicyviolation", (refused) => { window.refused = refused.effectiveDirective; });',
 		});
 		const thing = await makeDocument(w, w.home, "Plan");
 		const { start } = await added(b, "Plan", thing);
+		await b.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: "Object.defineProperty(navigator, 'standalone', { value: true });",
+		});
 		await go(b, start);
 		await b.wait(`${TITLE} === "Plan"`);
 		assert.match(await b.evaluate('document.querySelector("meta[name=viewport]").content'), /, maximum-scale=1$/);
@@ -269,6 +269,89 @@ describe("an app on the home screen", () => {
 
 /** The page is an app's on the home screen, by its display mode, as on Android. */
 const STANDALONE = `{ const real = matchMedia.bind(window); window.matchMedia = (query) => query === "(display-mode: standalone)" ? { matches: true } : real(query); }`;
+
+/** What Pi's worker leaves once Pi's app has started under /pwa/: without it an app's window is an old Pi app's. */
+const MOVED = 'caches.open("pi-roam-app-started").then(() => 1)';
+
+/** Whether the Pi of this test lives under /pwa/ on Android: one newer than 1.12. */
+const hasMoved = async () => {
+	const style = await fetch(`${w.page.origin}/pwa${PHONE_PAGE}/page.css`);
+	return style.headers.get("content-type")?.startsWith("text/css") === true;
+};
+
+/** Takes what is copied, which a browser under test may refuse. */
+const COPIES =
+	"Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } });";
+
+describe("in a Pi app from before its move", () => {
+	for (const [name, language, colorScheme, title, last] of [
+		[
+			"light",
+			"en-US",
+			"light",
+			"Pi's app on this phone is an old one",
+			["Your settings, Add to home screen", "Then add Pi again"],
+		],
+		[
+			"german-dark",
+			"de-AT",
+			"dark",
+			"Die App von Pi auf diesem Handy ist eine alte",
+			["„Deine Einstellungen“, „Zum Home-Bildschirm hinzufügen“", "Füge danach Pi wieder hinzu"],
+		],
+	] as const) {
+		it(`the sheet says the whole way, and opens nothing: ${name}`, async () => {
+			const b = await opened(PHONE, { isAndroid: true, language, colorScheme });
+			await b.call("Page.addScriptToEvaluateOnNewDocument", { source: `${STANDALONE} ${COPIES}` });
+			const thing = await makeDocument(w, w.home, "Plan");
+			await w.page.open(`/at/w/${w.home}/t/${thing}`);
+			await askInstall(b);
+			await b.wait(shown(`[data-desktop-apps-old-pi="${(await hasMoved()) ? "moved" : "stays"}"]`));
+			await b.wait(says(title));
+			await b.wait(says(last[(await hasMoved()) ? 0 : 1]));
+			assert.equal(await b.evaluate('document.querySelector("[data-desktop-apps-here]")'), null);
+			await b.settled("[data-desktop-apps-sheet]");
+			await shot(w, `old-pi-sheet-${name}`);
+			await b.click("[data-desktop-apps-old-pi] [data-desktop-apps-copy]");
+			await b.wait("window.copied !== undefined");
+			assert.match(await b.evaluate("window.copied"), new RegExp(`^${w.page.origin}/.*${thing}.*/settings`));
+			assert.deepEqual(await listed(w, w.me), [], "nothing was made for it");
+		});
+
+		it(`so does the install page, with no ⋮, and the key stays good: ${name}`, async () => {
+			const b = await opened(PHONE, { isAndroid: true, language, colorScheme });
+			await b.call("Page.addScriptToEvaluateOnNewDocument", { source: `${STANDALONE} ${COPIES}` });
+			const { path } = await linkOf("Plan");
+			await w.page.open(path);
+			await b.wait(says(title));
+			await b.wait(says(last[(await hasMoved()) ? 0 : 1]));
+			if (await hasMoved()) assert.equal(await b.evaluate('document.body.innerText.includes("⋮")'), false);
+			assert.equal(await b.evaluate('document.getElementById("note").hidden'), true);
+			await shot(w, `old-pi-page-${name}`);
+			await b.click("#go");
+			await b.wait("window.copied !== undefined");
+			assert.equal(await b.evaluate("window.copied"), `${w.page.origin}${(await hasMoved()) ? "/" : path}`);
+			const other = await request(w, `${PHONE_PAGE}/data`, {
+				body: { token: path.split("#")[1], system: "android" },
+			});
+			assert.equal(other.status, 200);
+		});
+	}
+});
+
+it("an install page opened in an app on an iPhone leads to Safari, its key unused", async () => {
+	const b = await opened(PHONE, { language: "de-AT", colorScheme: "dark" });
+	await b.call("Page.addScriptToEvaluateOnNewDocument", {
+		source: "Object.defineProperty(navigator, 'standalone', { value: true });",
+	});
+	const { path } = await linkOf("Plan");
+	await w.page.open(path);
+	await b.wait(says("Nur Safari kann eine App hinzufügen"));
+	await b.wait(says("Safari öffnen"));
+	await shot(w, "iphone-in-an-app-german-dark");
+	const other = await request(w, `${PHONE_PAGE}/data`, { body: { token: path.split("#")[1], system: "ios" } });
+	assert.equal(other.status, 200);
+});
 
 describe("on Android", () => {
 	/** Chrome offers the install: this browser doesn't, so the page is told as Chrome tells it. */
@@ -377,8 +460,7 @@ describe("on Android", () => {
 		await onPage(b, "Plan");
 		await b.wait(says("Tap Add to Home screen, or Install and create shortcut."));
 		// A Pi newer than 1.12 has its own app below /pwa/ on Android: there an old one goes by opening Pi once.
-		const style = await fetch(`${w.page.origin}/pwa${PHONE_PAGE}/page.css`);
-		const isMoved = style.headers.get("content-type")?.startsWith("text/css") === true;
+		const isMoved = await hasMoved();
 		await b.wait(says(isMoved ? "Or open Pi once: the phone renews it" : "app on this phone is in the way."));
 		await shot(w, "android-no-offer");
 		await b.reload();
@@ -389,6 +471,7 @@ describe("on Android", () => {
 
 	it("in Pi's own app, in a window of its own, it shows the menu's steps at once", async () => {
 		const b = await opened(PHONE, { isAndroid: true });
+		await b.evaluate(MOVED);
 		await b.call("Page.addScriptToEvaluateOnNewDocument", { source: STANDALONE });
 		await w.page.open((await linkOf("Plan")).path);
 		await b.wait(says("Tap Add to Home screen, or Install and create shortcut."));
@@ -403,6 +486,7 @@ describe("on Android", () => {
 		await b.call("Page.addScriptToEvaluateOnNewDocument", {
 			source: `${STANDALONE} window.open = (...args) => { window.led = args; return null; };`,
 		});
+		await b.evaluate(MOVED);
 		await w.page.open(`/at/w/${w.home}`);
 		await askInstall(b);
 		await b.wait(shown("[data-desktop-apps-here]"));

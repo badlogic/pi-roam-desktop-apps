@@ -71,7 +71,9 @@ there yourself.
 If Pi's own app is on the phone too, your Pi has to be newer than 1.12, and its app on the phone has to have moved since:
 open it once after the update and give Android time, which can take a day or two. Until then, or with Pi 1.12, Chrome
 takes every page of your Pi for a part of that app and may say that yours is *installed already*. The way around it:
-remove Pi's icon, **Keep Data** if Android asks, install your app, and add Pi again.
+remove Pi's icon, **Keep Data** if Android asks, and add Pi again; then install your app. (With Pi 1.12 the other way
+round: first your app, then Pi.) In an old Pi app, **Install as app** says these steps one by one, and gives you the link
+to take along to Chrome.
 
 In Firefox the page leads to Chrome, as an app can't be installed from there.
 

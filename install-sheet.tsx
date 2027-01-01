@@ -39,6 +39,7 @@ import { FIRST_CHOICE, type IconChoice, IconControls, IconPreview, lookOf } from
 import { iconPictures } from "./icon-draw.ts";
 import styles from "./install.module.css";
 import { messages } from "./messages.ts";
+import { OldPiApp, useOldPiApp } from "./old-pi-app.tsx";
 import { type Asks, OthersAsk } from "./others-ask.tsx";
 import { type AppId, type AppSystem, type HandedApp, MyDesktopApps } from "./own.ts";
 import { PhoneIcon } from "./phone-icon.tsx";
@@ -326,6 +327,7 @@ function Form({
 				failures={failures}
 				go={(where) => void go(where)}
 				going={going}
+				target={choice.target}
 				workspace={workspace}
 			/>
 			{count === 0 ? null : (
@@ -356,8 +358,10 @@ function Places({
 	failures,
 	going,
 	go,
+	target,
 }: {
 	readonly apps: HeldApps;
+	readonly target: AppTarget;
 	readonly workspace: WorkspaceId;
 	readonly disabled: boolean;
 	/** How many installs failed here. */
@@ -378,26 +382,31 @@ function Places({
 	}, [overlap, reach]);
 	const here = phoneHere();
 	const isHere = here !== undefined;
+	const isOld = useOldPiApp();
 	return (
 		<>
 			{!isHere ? null : (
 				<section className={styles.places}>
 					<RowHeading>{t(here === "ios" ? "thisIphone" : "thisPhone")}</RowHeading>
 					{others === false ? <RowNote>{t("othersCant")}</RowNote> : null}
-					<RowList>
-						<ChoiceRow
-							Icon={PhoneIcon}
-							data={{ "data-desktop-apps-here": here }}
-							description={
-								going?.kind === "download" && going.system === "phone"
-									? t("preparing")
-									: t(here === "ios" ? "thisIphoneLine" : "thisAndroidLine")
-							}
-							disabled={disabled || others !== true}
-							name={t("homeScreen")}
-							onChoose={() => go({ kind: "download", system: "phone" })}
-						/>
-					</RowList>
+					{isOld === true ? (
+						<OldPiApp target={target} />
+					) : (
+						<RowList>
+							<ChoiceRow
+								Icon={PhoneIcon}
+								data={{ "data-desktop-apps-here": here }}
+								description={
+									going?.kind === "download" && going.system === "phone"
+										? t("preparing")
+										: t(here === "ios" ? "thisIphoneLine" : "thisAndroidLine")
+								}
+								disabled={disabled || others !== true || isOld === undefined}
+								name={t("homeScreen")}
+								onChoose={() => go({ kind: "download", system: "phone" })}
+							/>
+						</RowList>
+					)}
 				</section>
 			)}
 			<section className={styles.places} data-desktop-apps-computers={isLooking ? "looking" : "ready"}>

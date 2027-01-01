@@ -1,5 +1,7 @@
 // The phone the page is on, and how an app's link opens so that it can be put on the home screen from there.
 
+import { PHONE_PATH } from "./own.ts";
+
 export type PhoneHere = "ios" | "android";
 
 /** What the browser runs on, where that is a phone or a tablet. */
@@ -15,6 +17,27 @@ export function phoneHere(): PhoneHere | undefined {
 function isApp(): boolean {
 	const { standalone } = navigator as { readonly standalone?: boolean };
 	return standalone === true || matchMedia("(display-mode: standalone)").matches;
+}
+
+/** An empty cache Pi's worker makes once Pi's app has started under `/pwa/` in this browser (Pi's `sw.js`). */
+export const PI_MOVED_MARK = "pi-roam-app-started";
+
+/**
+ * Whether the page is in the window of a Pi app on Android from before Pi's move to `/pwa/`. It covers every address of
+ * the Pi, so nothing can be installed beside it, and it has no bar. Nothing the window says of itself tells the two
+ * apart: the newer one's pages are under `/pwa/`, and those it opens in a window of its own come after its start there.
+ */
+export async function isOldPiApp(): Promise<boolean> {
+	if (phoneHere() !== "android" || !isApp() || location.pathname.startsWith("/pwa/")) return false;
+	return !(await caches.has(PI_MOVED_MARK).catch(() => false));
+}
+
+/** Whether this Pi's own app on Android lives under `/pwa/`. An older Pi answers any address with its page. */
+export function hasMoved(): Promise<boolean> {
+	return fetch(`/pwa${PHONE_PATH}/page.css`).then(
+		({ headers }) => headers.get("content-type")?.startsWith("text/css") === true,
+		() => false,
+	);
 }
 
 /**

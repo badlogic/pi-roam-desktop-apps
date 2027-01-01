@@ -245,6 +245,11 @@ The same page and key (`system: "android"`), and a manifest made on the phone. W
   (`/phone/shared`). Is someone else signed in, the key stays good and the page says so: a browser has one sign-in.
 - **From Pi's own app** no link leads to the browser: Chrome keeps `_blank`, `intent:` and `googlechrome:` in the app. But a new window of
   it has Chrome's menu, and that Add to Home screen, outside `/pwa/`. Chrome never prompts there.
+- **An old Pi app's window** (`isOldPiApp`) says nothing of itself: display mode, sizes and referrer are the newer one's. But the newer one's
+  pages are under `/pwa/`, and its start leaves Pi's worker's mark (the cache `pi-roam-app-started`), which the old one lacks. There the
+  sheet makes no link and opens nothing: it says the way around, in the order of the screens, the link to copy first, as the window
+  goes with the icon. Where the Pi itself hasn't moved, this app goes before Pi, which would cover the phone again. The install page
+  says the same to whoever gets there otherwise.
 - **Other browsers.** Samsung Internet gets its own menu's words. Firefox and a page inside another app lead to Chrome, with the key
   unused: Firefox's own Add to Home screen made only a link to the install page (tried with a certificate it didn't trust).
 

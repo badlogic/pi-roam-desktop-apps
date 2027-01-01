@@ -5,6 +5,7 @@
 import { SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { PHONE_TEXTS } from "./messages.ts";
 import { PHONE_PATH } from "./own.ts";
+import { PI_MOVED_MARK } from "./this-phone.ts";
 
 /** Where a browser on Android keeps the sign-ins of the apps in it that have one of their own, by the app's id. */
 export const PHONE_STORAGE = "badlogic.desktop-apps.phone";
@@ -28,7 +29,17 @@ const offer = () => {
 };
 /** The same page in Chrome, for a browser that makes no apps. */
 const inChrome = "intent:" + location.origin.slice(6) + path + "#" + token + "#Intent;scheme=https;package=com.android.chrome;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end";
+/** Whether this Pi's own app on Android lives under /pwa. An older Pi answers any address with its page. */
+const hasMoved = () => fetch("/pwa" + path + "/page.css").then(({ headers }) => headers.get("content-type")?.startsWith("text/css"), () => false);
+const copies = (link) => [t.copyLink, () => navigator.clipboard.writeText(link).then(() => { by("go").textContent = t.copied; })];
 const onAndroid = async () => {
+	// A Pi app from before the move (\`isOldPiApp\`): its window has no bar, and nothing can be installed beside it.
+	if (isApp && !isInPi && !(await caches.has(${JSON.stringify(PI_MOVED_MARK)}).catch(() => false))) {
+		const o = t.oldPi;
+		return await hasMoved()
+			? say(o.title, o.text, { steps: [o.copy, o.remove, o.paste, o.addPi, o.installThere], go: copies(location.origin + "/") })
+			: say(o.title, o.text, { steps: [o.copy, o.remove, o.paste, o.installHere, o.piAfter], go: copies(location.origin + path + "#" + token) });
+	}
 	// At the address of Pi's own app, in its window: nothing can be installed here, and Chrome's menu is in a new one alone.
 	if (isInPi) return say(t.leaveApp, "", { go: [t.goOn, () => { open(path + "#" + token, "_blank", "noopener"); }] });
 	const isSamsung = /SamsungBrowser/.test(agent);
@@ -82,10 +93,8 @@ const onAndroid = async () => {
 	if (prompt || isInstalled) return;
 	// Offered again, it was not added after all; not offered, it is there.
 	if (sessionStorage.getItem("installed")) return say(t.added, t.addedText);
-	// Nothing offered: most often Pi's own app on this phone covers this address still, as it did before its move to
-	// /pwa. An older Pi answers any address with its page.
-	const isMoved = await fetch("/pwa" + path + "/page.css").then(({ headers }) => headers.get("content-type")?.startsWith("text/css"), () => false);
-	say(app.name, t.androidText, { steps: isSamsung ? t.samsungSteps : t.chromeSteps, note: isMoved ? t.coveredMoved : t.covered });
+	// Nothing offered: most often Pi's own app on this phone covers this address still, as it did before its move.
+	say(app.name, t.androidText, { steps: isSamsung ? t.samsungSteps : t.chromeSteps, note: await hasMoved() ? t.coveredMoved : t.covered });
 };`;
 
 /** The page; the app's key is in its fragment. */
@@ -155,6 +164,8 @@ const start = async () => {
 	// The link stays good: it asks for nothing here.
 	if (!isIphone && !isAndroid) return say(t.phoneOnly, t.phoneOnlyText);
 	if (isAndroid) return onAndroid();
+	// In an app's window there is no Share, and Safari alone can add one: the key stays good for it.
+	if (navigator.standalone) return say(t.leaveIphone, t.leaveIphoneText, { go: [t.openSafari, () => { location.href = "x-safari-" + location.origin + path + "#" + token; }] });
 	say(t.preparing);
 	let app;
 	try {
