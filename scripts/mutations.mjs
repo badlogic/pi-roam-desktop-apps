@@ -780,6 +780,7 @@ const RULES = [
 		"if (false && !(await caches",
 		"phone-page",
 	],
+	["a widget hears of its size once it has loaded", "window-view.tsx", " ref={tellSizes}", "", "widget-size"],
 	["Pi 1.12 keeps the row in Share", "web.tsx", "if (TabMenuActions === undefined)", "if (false)", "sheet"],
 	[
 		"an old Pi app's link leads to the thing itself",

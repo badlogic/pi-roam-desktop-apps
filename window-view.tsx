@@ -23,6 +23,7 @@ import { targetKey, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { SETTINGS_PIECE, WindowApp, windowPath } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { tellSizes } from "./widget-size.ts";
 import styles from "./window.module.css";
 import { appTargetOf, WindowHome } from "./window-home.ts";
 
@@ -74,7 +75,7 @@ export function WindowView({ focus, path, route }: AppProps<WindowRoute>) {
 	);
 	if (focus === null || wentUp) return null;
 	return (
-		<div className={styles.window} data-desktop-apps-window={focus.kind}>
+		<div className={styles.window} data-desktop-apps-window={focus.kind} ref={tellSizes}>
 			<Name focus={focus} path={path} />
 			<ViewHostProvider value={host}>
 				<div className={styles.view}>

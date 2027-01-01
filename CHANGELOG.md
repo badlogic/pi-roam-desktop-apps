@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4]
+
+### Fixed
+
+- A widget that draws on a canvas no longer stays blank in an app on a phone: one that takes its size once, as it starts,
+  hears of it again once it has loaded.
+
 ## [0.2.3]
 
 ### Changed
