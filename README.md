@@ -134,7 +134,7 @@ Saving needs a Pi whose widgets have `pi.download`. Pi Roam 1.12.0 does not have
 - **A host name for other computers.** An app opens the Pi at its own address (**Global settings → Public address**). A Pi
   reached only through Radius has none that an app can use; then apps can be installed on the Pi's own computer alone, and
   the sheet says so.
-- For a phone the same host name, over `https`, reachable from the phone. Tried with iOS 26.5 and Chrome 149 and 159, on
+- For a phone the same host name, over `https`, reachable from the phone. Tried with iOS 26.5, iOS 27.2 and Chrome 149 and 159, on
   simulators.
 - Windows 10 or 11 with the WebView2 runtime (Windows 11 has it), or macOS 14 or newer.
 - For a connected computer the right to use it (**Use**) where the thing is.

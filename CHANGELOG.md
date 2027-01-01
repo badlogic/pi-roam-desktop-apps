@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.2]
+
+### Fixed
+
+- The steps on an iPhone say where Share is on iOS 27: behind the small lines in the address bar.
+
 ## [0.2.1]
 
 ### Fixed

@@ -85,9 +85,9 @@ const isSignedIn = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) !==
 const startOf = ({ start_url }: Manifest) => start_url.slice(new URL(start_url).origin.length);
 
 describe("the page that puts an app on the home screen", () => {
-	for (const [name, language, colorScheme, words] of [
-		["light", "en-US", "light", "Tap Add to Home Screen."],
-		["german-dark", "de-AT", "dark", "Zum Home-Bildschirm"],
+	for (const [name, language, colorScheme, words, share] of [
+		["light", "en-US", "light", "Tap Add to Home Screen.", "behind •••, or on iOS 27 behind ≡"],
+		["german-dark", "de-AT", "dark", "Zum Home-Bildschirm", "hinter •••, unter iOS 27 hinter ≡"],
 	] as const)
 		it(`works signed out, says what to do, and is an app of its own to the browser: ${name}`, async () => {
 			const b = await opened(PHONE, { language, colorScheme });
@@ -96,6 +96,7 @@ describe("the page that puts an app on the home screen", () => {
 			await b.evaluate(SIGN_OUT);
 			await w.page.open(path);
 			await b.wait(says(words));
+			await b.wait(says(share));
 			await shot(w, `phone-page-${name}`);
 			const secret = path.split(".").at(-1)!;
 			assert.equal(

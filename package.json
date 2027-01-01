@@ -1,6 +1,6 @@
 {
 	"name": "badlogic-desktop-apps",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"private": true,
 	"description": "Install a widget, a board, a document, a session or a whole place of your Pi as an app on a Windows PC or a Mac: its own icon, its own window, nothing else of Pi around it.",
 	"keywords": [
