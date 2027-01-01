@@ -81,6 +81,10 @@ describe("shows its target alone", () => {
 		assert.equal(await b.evaluate(BARE), true);
 		await b.settled("[data-html-widgets-view] iframe");
 		await shot(w, "window-widget");
+		// It lacks a pixel for a moment once it has loaded (widget-size.ts).
+		await b.wait(
+			`document.querySelector("[data-html-widgets-view] iframe").getBoundingClientRect().bottom === ${WINDOW.height}`,
+		);
 		const frame = await b.box("[data-html-widgets-view] iframe");
 		assert.deepEqual([frame.x, frame.width, frame.y + frame.height], [0, WINDOW.width, WINDOW.height]);
 		await b.evaluate(
