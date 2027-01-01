@@ -93,6 +93,8 @@ const onAndroid = async () => {
 	if (prompt || isInstalled) return;
 	// Offered again, it was not added after all; not offered, it is there.
 	if (sessionStorage.getItem("installed")) return say(t.added, t.addedText);
+	// A newer Pi app's own window: nothing is in the way there.
+	if (isApp) return say(app.name, t.androidText, { steps: t.chromeSteps });
 	// Nothing offered: most often Pi's own app on this phone covers this address still, as it did before its move.
 	say(app.name, t.androidText, { steps: isSamsung ? t.samsungSteps : t.chromeSteps, note: await hasMoved() ? t.coveredMoved : t.covered });
 };`;

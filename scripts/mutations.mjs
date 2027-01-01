@@ -794,6 +794,13 @@ const RULES = [
 		"if (false) return",
 		"phone-page",
 	],
+	[
+		"nothing is said to be in a newer Pi app's way",
+		"phone-page.ts",
+		"if (isApp) return say(app.name, t.androidText, { steps: t.chromeSteps });",
+		"",
+		"phone-page",
+	],
 ];
 
 const only = process.argv[2] ?? "";

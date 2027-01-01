@@ -476,6 +476,7 @@ describe("on Android", () => {
 		await w.page.open((await linkOf("Plan")).path);
 		await b.wait(says("Tap Add to Home screen, or Install and create shortcut."));
 		assert.equal(await b.evaluate("location.href"), `${w.page.origin}${PHONE_PAGE}`);
+		assert.equal(await b.evaluate('document.getElementById("note").hidden'), true, "nothing is in the way there");
 		await shot(w, "android-in-pis-app");
 		await b.evaluate('dispatchEvent(new Event("appinstalled"))');
 		await b.wait(says("Its icon comes to your home screen"));
